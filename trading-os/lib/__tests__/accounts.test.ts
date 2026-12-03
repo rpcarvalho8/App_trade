@@ -73,3 +73,27 @@ describe("custos", () => {
     expect(equityDelta({ outcome: "LOSS", pnl: -25, swap_funding: 0.5 }, null).delta).toBe(-25.5);
   });
 });
+
+import { accountForTradeIn, isActive, nextChallengeName } from "@/lib/accounts";
+
+describe("desafios", () => {
+  it("nome do desafio seguinte", () => {
+    expect(nextChallengeName("FundingPips", ["FundingPips"])).toBe("FundingPips #2");
+    expect(nextChallengeName("FundingPips #2", ["FundingPips", "FundingPips #2"])).toBe("FundingPips #3");
+    expect(nextChallengeName("FundingPips", ["FundingPips", "FundingPips #2"])).toBe("FundingPips #3");
+  });
+
+  it("trade fica presa ao desafio onde foi feita", () => {
+    const accts = [
+      { name: "FundingPips", symbols: [] as string[], status: "failed" as const },
+      { name: "FundingPips #2", symbols: ["XAUUSD"], status: "active" as const },
+    ];
+    expect(accountForTradeIn(accts, { account: "FundingPips", pair: "XAUUSD" })?.name).toBe("FundingPips");
+    expect(accountForTradeIn(accts, { pair: "XAUUSD" })?.name).toBe("FundingPips #2");
+    expect(accountForTradeIn(accts, { account: "Apagada", pair: "XAUUSD" })?.name).toBe("FundingPips #2");
+    expect(accountForTradeIn(accts, { pair: "XAUUSD", outcome: "LOSS" })).toBeNull();
+    expect(accountForTradeIn(accts, { pair: "XAUUSD", outcome: "PENDING" })?.name).toBe("FundingPips #2");
+    expect(isActive(accts[0])).toBe(false);
+    expect(isActive({})).toBe(true);
+  });
+});

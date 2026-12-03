@@ -1,6 +1,7 @@
 import { createClient } from "@libsql/client";
 import path from "path";
 import fs from "fs";
+import { canonicalizePair } from "@/lib/pairs";
 
 const DB_PATH = path.join(process.cwd(), "trading.db");
 
@@ -342,6 +343,35 @@ async function migrateSignalJournal(): Promise<void> {
        profit_target_pct=8, reset_hour_utc=22, phase='Fase 1'
      WHERE name='FundingPips' AND kind='prop' AND start_balance IS NULL`
   );
+  await migrateChallenges();
+}
+
+/**
+ * Ciclo de vida dos desafios: cada conta tem estado (activa / falhado / passado) e cada trade fica
+ * presa à conta onde foi feita. Assim, ao abrir um desafio novo, as trades do desafio falhado
+ * não passam para o novo (nem o capital, nem as estatísticas).
+ */
+async function migrateChallenges(): Promise<void> {
+  await addColumns("trade_accounts", [
+    ["status", "TEXT DEFAULT 'active'"],
+    ["started_at", "TEXT"],
+    ["ended_at", "TEXT"],
+  ]);
+  await addColumns("trades", [["account", "TEXT"]]);
+  // Trades antigas: a conta onde o P&L já entrou.
+  await db.execute("UPDATE trades SET account=equity_account WHERE (account IS NULL OR account='') AND equity_account IS NOT NULL AND equity_account!=''");
+  const accts = await db.execute("SELECT name, symbols FROM trade_accounts WHERE COALESCE(status,'active')='active'");
+  const owner = new Map<string, string>();
+  for (const row of accts.rows as unknown as Array<{ name: unknown; symbols: unknown }>) {
+    for (const sym of String(row.symbols || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean)) owner.set(sym, String(row.name));
+  }
+  // Só trades ainda abertas (pendentes/em curso) vão para a conta activa do par. Trades fechadas sem P&L aplicado
+  // são de antes do registo de contas (ex.: XTB) — ficam sem conta; atribuis no journal se quiseres.
+  const orphans = await db.execute("SELECT id, pair FROM trades WHERE (account IS NULL OR account='') AND outcome IN ('PENDING','RUNNING')");
+  for (const t of orphans.rows as unknown as Array<{ id: number; pair: string }>) {
+    const name = owner.get(canonicalizePair(t.pair));
+    if (name) await db.execute({ sql: "UPDATE trades SET account=? WHERE id=?", args: [name, t.id] });
+  }
 }
 
 export async function getSetting(key: string): Promise<string | null> {
