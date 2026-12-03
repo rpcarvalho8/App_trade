@@ -3,9 +3,12 @@
  */
 
 import type { PropRules } from "@/lib/prop-rules";
+import { canonicalizePair } from "@/lib/pairs";
 
 export type AccountKind = "prop" | "broker";
 export type AccountCurrency = "EUR" | "USD";
+/** Ciclo de vida da conta/desafio: activa, desafio falhado ou desafio passado (fechadas ficam no histórico). */
+export type AccountStatus = "active" | "failed" | "passed";
 
 /** Conta onde operas: prop firm (ex.: FundingPips) ou corretora (ex.: Kraken). Regras de prop firm em PropRules. */
 export interface Account extends Partial<PropRules> {
@@ -19,7 +22,47 @@ export interface Account extends Partial<PropRules> {
   equity: number;
   /** Maior capital já registado (base do drawdown total da Fase 3). */
   peak_equity: number;
+  /** active | failed | passed. Contas fechadas não têm activos e não entram na Mesa nem no capital total. */
+  status?: AccountStatus;
+  /** Início e fim do desafio (AAAA-MM-DD). */
+  started_at?: string | null;
+  ended_at?: string | null;
   updated_at?: string;
+}
+
+export const STATUS_LABEL: Record<AccountStatus, string> = { active: "Activa", failed: "Falhado", passed: "Passado" };
+
+export function isAccountStatus(v: unknown): v is AccountStatus {
+  return v === "active" || v === "failed" || v === "passed";
+}
+
+export function isActive(a: Pick<Account, "status">): boolean {
+  return (a.status ?? "active") === "active";
+}
+
+/**
+ * Nome do próximo desafio da mesma prop firm: "FundingPips" → "FundingPips #2", "FundingPips #2" → "FundingPips #3".
+ * Salta nomes já usados.
+ */
+export function nextChallengeName(prev: string, existing: string[]): string {
+  const m = prev.trim().match(/^(.*?)\s*#(\d+)$/);
+  const base = m ? m[1].trim() : prev.trim();
+  let n = m ? Number(m[2]) + 1 : 2;
+  const taken = new Set(existing);
+  while (taken.has(`${base} #${n}`)) n++;
+  return `${base} #${n}`.slice(0, 40);
+}
+
+/**
+ * Conta de uma trade: a gravada na trade (fica presa ao desafio onde foi feita, mesmo depois de ele fechar);
+ * sem conta gravada, a conta activa a que o activo está atribuído.
+ */
+export function accountForTradeIn<T extends Pick<Account, "name" | "symbols">>(
+  accounts: T[],
+  t: { account?: unknown; pair?: unknown }
+): T | null {
+  const own = t.account ? accounts.find((a) => a.name === String(t.account)) : null;
+  return own ?? accountForSymbolIn(accounts, String(t.pair ?? ""));
 }
 
 export const KIND_LABEL: Record<AccountKind, string> = { prop: "Prop firm", broker: "Corretora" };
@@ -44,7 +87,8 @@ export function isAccountKind(v: unknown): v is AccountKind {
 
 /** Conta a que o activo está atribuído. */
 export function accountForSymbolIn<T extends Pick<Account, "symbols">>(accounts: T[], symbol: string): T | null {
-  const s = String(symbol || "").toUpperCase();
+  // "GOLD", "SOL/USD"… (trades antigas) contam como XAUUSD, SOLUSD.
+  const s = canonicalizePair(symbol) || String(symbol || "").toUpperCase();
   return accounts.find((a) => a.symbols.includes(s)) ?? null;
 }
 
@@ -128,12 +172,12 @@ export interface AccountCostSummary {
 
 /** Custos agregados por conta (a partir do par da trade e da atribuição activo → conta). */
 export function costsByAccount(
-  rows: Array<CostFields & { pair?: unknown }>,
+  rows: Array<CostFields & { pair?: unknown; account?: unknown }>,
   accounts: Array<Pick<Account, "name" | "symbols">>
 ): AccountCostSummary[] {
   const map = new Map<string, { trades: number; fees: number; rSum: number; rN: number; net: number; gross: number }>();
   for (const t of rows) {
-    const key = accountForSymbolIn(accounts, String(t.pair ?? ""))?.name ?? "Outra";
+    const key = accountForTradeIn(accounts, t)?.name ?? "Outra";
     const cur = map.get(key) ?? { trades: 0, fees: 0, rSum: 0, rN: 0, net: 0, gross: 0 };
     cur.trades++;
     cur.fees += tradeFees(t);

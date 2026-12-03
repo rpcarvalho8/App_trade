@@ -5,7 +5,7 @@ import { canonicalizePair } from "@/lib/pairs";
 import { PLAYBOOKS, type SessionAsset } from "@/lib/playbooks";
 import { recentAlerts } from "@/lib/alert-ws";
 import { dailyGuard } from "@/lib/risk";
-import { getEurUsd, listAccounts } from "@/lib/accounts-db";
+import { getEurUsd, listActiveAccounts } from "@/lib/accounts-db";
 import { toEur, type Account } from "@/lib/accounts";
 import { propStatus } from "@/lib/prop-rules";
 
@@ -56,7 +56,8 @@ export async function GET(req: Request) {
   const date = todayISO();
   const params = new URL(req.url).searchParams;
   let equity = Number(params.get("equity"));
-  const accts: Account[] = await listAccounts().catch(() => []);
+  // Só contas abertas: desafios falhados/passados não contam para o capital nem para as regras de hoje.
+  const accts: Account[] = await listActiveAccounts().catch(() => []);
   // Sem capital no pedido: capital total das contas no servidor (prop firms + corretoras), em EUR.
   if (!(Number.isFinite(equity) && equity > 0)) {
     const eurusd = await getEurUsd().catch(() => null);

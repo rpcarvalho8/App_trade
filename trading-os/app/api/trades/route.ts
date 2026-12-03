@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revertTradeEquity, syncTradeEquity } from "@/lib/accounts-db";
+import { accountForSymbol, revertTradeEquity, syncTradeEquity } from "@/lib/accounts-db";
 import { initDB, db } from "@/lib/db";
 import { canonicalizePair } from "@/lib/pairs";
 import { deriveOutcome, realizedR, validateTrade, type Side } from "@/lib/risk";
 
-const TRADE_FIELDS = ["date","pair","direction","setup","session","entry","exit_price","stop_loss","take_profit","risk_percent","pnl","rr_planned","rr_real","outcome","elliott_wave","wyckoff_phase","wyckoff_event","imbalance_zone","htf_bias","confluences","entry_reason","shock_type","shock_timeframe","management","lesson","notes","screenshot_before","screenshot_after","screenshot_entry","tags","mental_state","followed_plan","sleep_quality","fatigue_level","stress_level","anxiety_level","focus_level","confidence_level","emotional_state","pre_session_notes","post_trade_emotion","commission","swap_funding","spread_pts"] as const;
+const TRADE_FIELDS = ["date","pair","direction","setup","session","entry","exit_price","stop_loss","take_profit","risk_percent","pnl","rr_planned","rr_real","outcome","elliott_wave","wyckoff_phase","wyckoff_event","imbalance_zone","htf_bias","confluences","entry_reason","shock_type","shock_timeframe","management","lesson","notes","screenshot_before","screenshot_after","screenshot_entry","tags","mental_state","followed_plan","sleep_quality","fatigue_level","stress_level","anxiety_level","focus_level","confidence_level","emotional_state","pre_session_notes","post_trade_emotion","commission","swap_funding","spread_pts","account"] as const;
 const TRADE_FIELD_SET = new Set<string>([...TRADE_FIELDS, "signal_status"]);
 const NUM_FIELDS = new Set(["entry","exit_price","stop_loss","take_profit","risk_percent","pnl","rr_planned","rr_real","sleep_quality","fatigue_level","stress_level","anxiety_level","focus_level","confidence_level","commission","swap_funding","spread_pts"]);
 /** Campos que, se mudarem, obrigam a validar de novo a trade inteira. */
@@ -62,6 +62,8 @@ export async function POST(req: NextRequest) {
     const errors = validateTrade(b);
     if (errors.length) return invalid(errors);
     deriveClosedFields(b);
+    // Conta da trade: a escolhida no journal; senão a conta activa do activo (fica presa a esse desafio).
+    if (!b.account) b.account = (await accountForSymbol(String(b.pair)).catch(() => null))?.account?.name ?? null;
     const vals = TRADE_FIELDS.map(f => {
       const v = b[f];
       // Sem valor por omissão: "seguiu o plano" tem de ser respondido, não assumido.

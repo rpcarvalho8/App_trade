@@ -24,7 +24,7 @@ export default function PerformancePage() {
   useEffect(()=>{
     // Capital actual = soma das contas no servidor (prop firms + corretoras), em EUR.
     fetch("/api/accounts").then(r=>r.json()).then((d: any)=>{
-      const total=(d?.accounts||[]).reduce((a: number,x: any)=>a+toEur(Number(x.equity)||0,x.currency,d?.eurusd??null),0);
+      const total=(d?.accounts||[]).filter((x: any)=>(x.status??"active")==="active").reduce((a: number,x: any)=>a+toEur(Number(x.equity)||0,x.currency,d?.eurusd??null),0);
       setEquityNow(total);
       setAccounts(d?.accounts||[]);
     }).catch(()=>{});

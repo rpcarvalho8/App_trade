@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { JOURNAL_PAIRS, canonicalizePair, isSessionPair } from "@/lib/pairs";
 import { validateTrade } from "@/lib/risk";
-import { netPnl, tradeFees } from "@/lib/accounts";
+import { accountForTradeIn, isActive, netPnl, STATUS_LABEL, tradeFees, type Account } from "@/lib/accounts";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",purple:"#c084fc",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
 
@@ -299,6 +299,7 @@ const blank = () => ({
   date:new Date().toISOString().slice(0,10), pair:"XAUUSD", direction:"LONG", setup:"", session:"London",
   entry:"", exit_price:"", stop_loss:"", take_profit:"",
   risk_percent:"1", pnl:"", rr_planned:"", rr_real:"", outcome:"WIN",
+  account:"",
   commission:"", swap_funding:"", spread_pts:"",
   elliott_wave:"", wyckoff_phase:"", wyckoff_event:"", imbalance_zone:"", htf_bias:"",
   confluences:"", entry_reason:"", shock_type:"", shock_timeframe:"",
@@ -327,7 +328,8 @@ function JournalInner() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number|null>(null);
   const [tab, setTab] = useState<"basic"|"technical"|"psychological"|"screenshots">("basic");
-  const [filter, setFilter] = useState({outcome:"",setup:"",direction:""});
+  const [filter, setFilter] = useState({outcome:"",setup:"",direction:"",account:searchParams.get("account")||""});
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [selected, setSelected] = useState<any>(null);
@@ -371,7 +373,7 @@ function JournalInner() {
       date:t.date||"", pair:canonicalizePair(t.pair)||"XAUUSD", direction:t.direction||"LONG",
       setup:t.setup||"", session:t.session||"London",
       entry:t.entry||"", exit_price:t.exit_price||"", stop_loss:t.stop_loss||"",
-      take_profit:t.take_profit||"", risk_percent:t.risk_percent||"1",
+      take_profit:t.take_profit||"", risk_percent:t.risk_percent||"1", account:t.account||"",
       pnl:t.pnl||"", rr_planned:t.rr_planned||"", rr_real:t.rr_real||"",
       commission:t.commission??"", swap_funding:t.swap_funding??"", spread_pts:t.spread_pts??"",
       // Validar um sinal pendente = ordem posta: passa a "Em curso".
@@ -398,9 +400,10 @@ function JournalInner() {
   const openedId = useRef<number|null>(null);
   const load = () => {
     Promise.all([
-      fetch("/api/trades?limit=200&include_pending=1").then(r=>{ if(!r.ok) throw new Error("trades "+r.status); return r.json(); }),
+      fetch("/api/trades?limit=2000&include_pending=1").then(r=>{ if(!r.ok) throw new Error("trades "+r.status); return r.json(); }),
       fetch("/api/setups").then(r=>{ if(!r.ok) throw new Error("setups "+r.status); return r.json(); }),
     ]).then(([t,s])=>{
+      fetch("/api/accounts").then(r=>r.ok?r.json():null).then((d:{accounts?:Account[]}|null)=>d?.accounts&&setAccounts(d.accounts)).catch(()=>{});
       setTrades(t);
       setSetupNames(s.map((x:any)=>x.name));
       // Os sinais do motor vivem na página Sinais e na Mesa. Aqui só entram quando os abres
@@ -426,6 +429,8 @@ function JournalInner() {
     const payload = {
       ...form,
       pair: canonicalizePair(form.pair) || form.pair,
+      // Vazio = conta activa do par (o servidor decide).
+      account: form.account || (editingId ? undefined : null),
       entry:Number(form.entry)||0,
       exit_price:form.exit_price?Number(form.exit_price):null,
       stop_loss:Number(form.stop_loss)||0,
@@ -473,8 +478,17 @@ function JournalInner() {
     t.outcome!=="PENDING" &&
     (!filter.outcome||t.outcome===filter.outcome)&&
     (!filter.setup||t.setup===filter.setup)&&
-    (!filter.direction||t.direction===filter.direction)
+    (!filter.direction||t.direction===filter.direction)&&
+    (!filter.account||accountForTradeIn(accounts,t)?.name===filter.account)
   );
+  // Resumo do filtro (útil para ver um desafio inteiro).
+  const closedF = filtered.filter(t=>["WIN","LOSS","BE"].includes(t.outcome));
+  const winsF = closedF.filter(t=>t.outcome==="WIN");
+  const lossF = closedF.filter(t=>t.outcome==="LOSS");
+  const grossW = winsF.reduce((a,t)=>a+netPnl(t),0), grossL = Math.abs(lossF.reduce((a,t)=>a+netPnl(t),0));
+  const accountLabel = (a: Account) => `${a.name}${isActive(a)?"":` (${STATUS_LABEL[a.status??"active"]})`}`;
+  // Conta sugerida para a trade nova: a conta activa do par.
+  const autoAccount = accounts.filter(isActive).find(a=>a.symbols.includes(canonicalizePair(form.pair)||form.pair))?.name;
 
   const TabBtn = ({id,label}:{id:any;label:string}) => (
     <button onClick={()=>setTab(id)} style={{
@@ -559,6 +573,18 @@ function JournalInner() {
                       {SESSIONS.map(s=><option key={s}>{s}</option>)}
                     </select>
                   </F>
+                </div>
+
+                <div style={{ display:"grid",gridTemplateColumns:"2fr 2fr",gap:12 }}>
+                  <F label="Conta / desafio">
+                    <select value={form.account} onChange={set("account")} style={{width:"100%"}}>
+                      <option value="">{autoAccount?`Automática — ${autoAccount}`:"Automática (conta do par)"}</option>
+                      {accounts.filter(a=>isActive(a)||a.name===form.account).map(a=><option key={a.name} value={a.name}>{accountLabel(a)}</option>)}
+                    </select>
+                  </F>
+                  <div style={{ fontSize:10,color:C.muted,alignSelf:"end",paddingBottom:6 }}>
+                    Falhaste ou passaste um desafio? Fecha-o e abre o novo em <a href="/contas" style={{color:C.accent}}>Contas</a> — as trades antigas ficam no desafio antigo.
+                  </div>
                 </div>
 
                 <div style={{ display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12 }}>
@@ -827,7 +853,14 @@ function JournalInner() {
           <option value="LONG">LONG</option>
           <option value="SHORT">SHORT</option>
         </select>
-        <span style={{ fontSize:10,color:C.muted,marginLeft:"auto" }}>{filtered.length} trades</span>
+        <select value={filter.account} onChange={e=>setFilter(f=>({...f,account:e.target.value}))} style={{width:200}}>
+          <option value="">Todas as contas</option>
+          {accounts.map(a=><option key={a.name} value={a.name}>{accountLabel(a)}</option>)}
+        </select>
+        <span style={{ fontSize:10,color:C.muted,marginLeft:"auto" }}>
+          {filtered.length} trades
+          {closedF.length>0 && <> · WR {(winsF.length/closedF.length*100).toFixed(0)}% · PF {grossL>0?(grossW/grossL).toFixed(2):"∞"} · <span style={{color:grossW-grossL>=0?C.green:C.red}}>{grossW-grossL>=0?"+":""}{(grossW-grossL).toFixed(2)}</span></>}
+        </span>
       </div>
 
       {/* ── TABLE ── */}
@@ -836,7 +869,7 @@ function JournalInner() {
           <table>
             <thead>
               <tr>
-                <th>DATA</th><th>PAR</th><th>DIR</th><th>SETUP</th>
+                <th>DATA</th><th>CONTA</th><th>PAR</th><th>DIR</th><th>SETUP</th>
                 <th>ENTRADA</th><th>SL</th><th>TP</th><th>SAÍDA</th>
                 <th>R:R</th><th title="P&L líquido (após comissão e swap/funding)">P&L LÍQ.</th><th>RESULTADO</th>
                 <th>MENTAL</th><th>😴</th><th>PLANO</th><th style={{width:80}}>AÇÕES</th>
@@ -847,6 +880,7 @@ function JournalInner() {
                 <tr key={t.id} onClick={()=>setSelected(selected?.id===t.id?null:t)}
                   style={{ cursor:"pointer",background:selected?.id===t.id?"#111827":"transparent" }}>
                   <td style={{ color:C.muted,whiteSpace:"nowrap",fontSize:11 }}>{t.date}</td>
+                  <td style={{ color:C.secondary,whiteSpace:"nowrap",fontSize:10 }}>{accountForTradeIn(accounts,t)?.name??"—"}</td>
                   <td style={{ color:"#e2e8f0",fontWeight:500 }}>{t.pair}</td>
                   <td>
                     <span style={{ fontSize:9,padding:"2px 6px",borderRadius:10,background:t.direction==="LONG"?"#1e3a5f":"#3b1a1a",color:t.direction==="LONG"?"#7dd3fc":"#fca5a5" }}>{t.direction}</span>

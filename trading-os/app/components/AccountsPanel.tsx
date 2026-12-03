@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KIND_LABEL, type Account, type AccountCurrency, type AccountKind } from "@/lib/accounts";
+import { isActive, KIND_LABEL, nextChallengeName, type Account, type AccountCurrency, type AccountKind } from "@/lib/accounts";
 
 const C = {
   card: "#0d1929",
@@ -16,12 +16,12 @@ const C = {
 
 type Resp = { accounts?: Account[]; error?: string };
 
-async function call(method: "PUT" | "DELETE", body: Record<string, unknown>): Promise<Resp> {
+async function call(method: "PUT" | "DELETE" | "POST", body: Record<string, unknown>): Promise<Resp> {
   const url = method === "DELETE" ? `/api/accounts?name=${encodeURIComponent(String(body.name))}` : "/api/accounts";
   const r = await fetch(url, {
     method,
     headers: { "Content-Type": "application/json" },
-    body: method === "PUT" ? JSON.stringify(body) : undefined,
+    body: method !== "DELETE" ? JSON.stringify(body) : undefined,
   });
   const d = (await r.json().catch(() => ({}))) as Resp;
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
@@ -33,7 +33,7 @@ async function call(method: "PUT" | "DELETE", body: Record<string, unknown>): Pr
  * Mudar o activo de conta (ex.: SOL da Kraken para uma prop firm) é escolher outra conta no selector.
  */
 export default function AccountsPanel({
-  accounts,
+  accounts: allAccounts,
   asset,
   onChange,
   alwaysOpen = false,
@@ -45,6 +45,8 @@ export default function AccountsPanel({
   /** Página Contas: lista sempre aberta, sem o botão de abrir/fechar. */
   alwaysOpen?: boolean;
 }) {
+  // Desafios fechados (falhados/passados) ficam no histórico da página Contas, não aqui.
+  const accounts = allAccounts.filter(isActive);
   const [openState, setOpen] = useState(false);
   const open = alwaysOpen || openState;
   const [err, setErr] = useState("");
@@ -55,7 +57,7 @@ export default function AccountsPanel({
   });
   const current = asset ? accounts.find((a) => a.symbols.includes(asset)) ?? null : null;
 
-  const run = (method: "PUT" | "DELETE", body: Record<string, unknown>) => {
+  const run = (method: "PUT" | "DELETE" | "POST", body: Record<string, unknown>) => {
     setErr("");
     call(method, body)
       .then((d) => d.accounts && onChange(d.accounts))
@@ -130,6 +132,9 @@ export default function AccountsPanel({
               </button>
             </div>
             {a.kind === "prop" && <RulesRow account={a} onSave={(rules) => run("PUT", { name: a.name, rules })} />}
+            {a.kind === "prop" && (
+              <ChallengeRow account={a} names={allAccounts.map((x) => x.name)} onRun={(body) => run("POST", body)} />
+            )}
             </div>
           ))}
           <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 0.7fr auto", gap: 6, marginTop: 4 }}>
@@ -210,6 +215,85 @@ function RulesRow({ account: a, onSave }: { account: Account; onSave: (rules: Re
           style={{ background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11, width: 80 }}
         />
       </label>
+    </div>
+  );
+}
+
+/**
+ * Fim de um desafio: «Falhei» ou «Passei» fecha-o (fica no histórico com as trades dele)
+ * e abre o seguinte com as mesmas regras e activos. As trades novas vão para o desafio novo.
+ */
+function ChallengeRow({ account: a, names, onRun }: { account: Account; names: string[]; onRun: (body: Record<string, unknown>) => void }) {
+  const [mode, setMode] = useState<null | "failed" | "passed">(null);
+  const [name, setName] = useState("");
+  const [size, setSize] = useState("");
+  const [phase, setPhase] = useState("");
+  const btn = (color: string) => ({
+    background: "transparent",
+    color,
+    border: `1px solid ${color}`,
+    borderRadius: 4,
+    padding: "2px 8px",
+    fontSize: 10,
+    cursor: "pointer",
+  });
+  const start = (m: "failed" | "passed") => {
+    setMode(m);
+    setName(nextChallengeName(a.name, names));
+    setSize(String(a.start_balance ?? ""));
+    // Passou a Fase 1 → Fase 2; falhou → recomeça na Fase 1.
+    setPhase(m === "passed" ? (/1/.test(a.phase ?? "") ? "Fase 2" : "Financiada") : "Fase 1");
+  };
+  const inp = { background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11 };
+  if (!mode) {
+    return (
+      <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "0 0 8px 12px", paddingLeft: 8, borderLeft: `2px solid ${C.border}` }}>
+        <span style={{ fontSize: 9, color: C.muted, letterSpacing: 1 }}>DESAFIO{a.started_at ? ` · desde ${a.started_at}` : ""}</span>
+        <button style={btn(C.red)} onClick={() => start("failed")}>Falhei → novo desafio</button>
+        <button style={btn(C.accent)} onClick={() => start("passed")}>Passei → próxima fase</button>
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end", margin: "0 0 8px 12px", padding: 8, border: `1px solid ${mode === "failed" ? C.red : C.accent}`, borderRadius: 6 }}>
+      <div style={{ width: "100%", fontSize: 10, color: mode === "failed" ? C.red : C.accent }}>
+        {a.name} fica como {mode === "failed" ? "FALHADO" : "PASSADO"} no histórico (com as trades dele). O novo herda as regras e os activos ({a.symbols.join(", ") || "nenhum"}).
+      </div>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
+        NOVO DESAFIO
+        <input value={name} onChange={(e) => setName(e.target.value)} style={{ ...inp, width: 140 }} />
+      </label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
+        TAMANHO
+        <input type="number" step="1" value={size} onChange={(e) => setSize(e.target.value)} style={{ ...inp, width: 80 }} />
+      </label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
+        FASE
+        <input value={phase} onChange={(e) => setPhase(e.target.value)} style={{ ...inp, width: 80 }} />
+      </label>
+      <button
+        disabled={!name.trim() || !(Number(size) > 0)}
+        onClick={() => {
+          onRun({ action: "new_challenge", from: a.name, from_status: mode, name: name.trim(), start_balance: Number(size), phase });
+          setMode(null);
+        }}
+        style={{ background: C.accent, color: "#0a1220", border: "none", borderRadius: 4, padding: "4px 10px", fontSize: 11, cursor: "pointer" }}
+      >
+        Fechar e abrir novo
+      </button>
+      <button
+        onClick={() => {
+          onRun({ action: "close", name: a.name, status: mode });
+          setMode(null);
+        }}
+        title="Fecha sem abrir outro desafio"
+        style={btn(C.muted)}
+      >
+        Só fechar
+      </button>
+      <button onClick={() => setMode(null)} style={{ ...btn(C.muted), border: "none" }}>
+        Cancelar
+      </button>
     </div>
   );
 }
