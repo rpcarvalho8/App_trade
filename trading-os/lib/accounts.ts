@@ -59,10 +59,17 @@ export function nextChallengeName(prev: string, existing: string[]): string {
  */
 export function accountForTradeIn<T extends Pick<Account, "name" | "symbols">>(
   accounts: T[],
-  t: { account?: unknown; pair?: unknown }
+  t: { account?: unknown; pair?: unknown; outcome?: unknown }
 ): T | null {
-  const own = t.account ? accounts.find((a) => a.name === String(t.account)) : null;
-  return own ?? accountForSymbolIn(accounts, String(t.pair ?? ""));
+  if (t.account) {
+    const own = accounts.find((a) => a.name === String(t.account));
+    if (own) return own;
+  }
+  // Sem conta gravada: só trades abertas (ou sem estado) seguem a conta activa do par;
+  // trades fechadas antigas ficam sem conta (não passam para o desafio novo).
+  const closed = t.outcome === "WIN" || t.outcome === "LOSS" || t.outcome === "BE";
+  if (closed && !t.account) return null;
+  return accountForSymbolIn(accounts, String(t.pair ?? ""));
 }
 
 export const KIND_LABEL: Record<AccountKind, string> = { prop: "Prop firm", broker: "Corretora" };

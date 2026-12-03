@@ -579,7 +579,7 @@ function JournalInner() {
                   <F label="Conta / desafio">
                     <select value={form.account} onChange={set("account")} style={{width:"100%"}}>
                       <option value="">{autoAccount?`Automática — ${autoAccount}`:"Automática (conta do par)"}</option>
-                      {accounts.filter(a=>isActive(a)||a.name===form.account).map(a=><option key={a.name} value={a.name}>{accountLabel(a)}</option>)}
+                      {accounts.map(a=><option key={a.name} value={a.name}>{accountLabel(a)}</option>)}
                     </select>
                   </F>
                   <div style={{ fontSize:10,color:C.muted,alignSelf:"end",paddingBottom:6 }}>

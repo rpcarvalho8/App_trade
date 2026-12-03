@@ -91,6 +91,8 @@ describe("desafios", () => {
     expect(accountForTradeIn(accts, { account: "FundingPips", pair: "XAUUSD" })?.name).toBe("FundingPips");
     expect(accountForTradeIn(accts, { pair: "XAUUSD" })?.name).toBe("FundingPips #2");
     expect(accountForTradeIn(accts, { account: "Apagada", pair: "XAUUSD" })?.name).toBe("FundingPips #2");
+    expect(accountForTradeIn(accts, { pair: "XAUUSD", outcome: "LOSS" })).toBeNull();
+    expect(accountForTradeIn(accts, { pair: "XAUUSD", outcome: "PENDING" })?.name).toBe("FundingPips #2");
     expect(isActive(accts[0])).toBe(false);
     expect(isActive({})).toBe(true);
   });
