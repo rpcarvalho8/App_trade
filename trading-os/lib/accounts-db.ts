@@ -3,7 +3,7 @@
  */
 import { db, getSetting, setSetting } from "@/lib/db";
 import { propDay, rollDayStart, type MaxDdType, type PropRules } from "@/lib/prop-rules";
-import { accountForSymbolIn, equityDelta, isAccountKind, nextPeak, parseSymbols, usdPerAccountUnit, type Account, type AccountCurrency, type AccountKind } from "@/lib/accounts";
+import { accountForSymbolIn, equityDelta, isAccountKind, isAccountStatus, nextChallenge, nextPeak, parseSymbols, usdPerAccountUnit, type Account, type AccountCurrency, type AccountKind, type AccountStatus } from "@/lib/accounts";
 
 const FX_TTL_MS = 60 * 60_000;
 
@@ -36,8 +36,8 @@ type Row = Omit<Account, "symbols"> & { symbols: string };
 export async function listAccounts(): Promise<Account[]> {
   const r = await db.execute(
     `SELECT name, kind, currency, symbols, equity, peak_equity, updated_at, start_balance, daily_dd_pct, max_dd_pct,
-            max_dd_type, profit_target_pct, day_start_equity, day_start_date, reset_hour_utc, phase
-     FROM trade_accounts ORDER BY kind DESC, name`
+            max_dd_type, profit_target_pct, day_start_equity, day_start_date, reset_hour_utc, phase, status, started_at, ended_at
+     FROM trade_accounts ORDER BY CASE WHEN COALESCE(status,'active') IN ('active','funded') THEN 0 ELSE 1 END, kind DESC, name`
   );
   return (r.rows as unknown as Row[]).map((a) => ({
     name: String(a.name),
@@ -56,6 +56,9 @@ export async function listAccounts(): Promise<Account[]> {
     day_start_date: a.day_start_date ? String(a.day_start_date) : null,
     reset_hour_utc: Number.isFinite(Number(a.reset_hour_utc)) && a.reset_hour_utc != null ? Number(a.reset_hour_utc) : 22,
     phase: a.phase ? String(a.phase) : null,
+    status: isAccountStatus(a.status) ? a.status : "active",
+    started_at: a.started_at ? String(a.started_at) : null,
+    ended_at: a.ended_at ? String(a.ended_at) : null,
   }));
 }
 
@@ -82,6 +85,9 @@ export interface AccountPatch {
   /** Novo nome (renomear). */
   rename?: string;
   rules?: RulesPatch;
+  /** Encerrar (failed/passed) liberta os activos e marca a data de fim; reabrir limpa-a. */
+  status?: AccountStatus;
+  started_at?: string | null;
 }
 
 /** Cada activo pertence a uma só conta: tira-o das outras. */
@@ -121,6 +127,7 @@ export async function upsertAccount(name: string, patch: AccountPatch): Promise<
   }
   if (patch.symbols) await releaseSymbols(symbols, newName);
   await applyRules(newName, cur ?? null, equity, patch.rules);
+  await applyStatus(newName, cur ?? null, patch);
   return (await listAccounts()).find((a) => a.name === newName) ?? null;
 }
 
@@ -160,6 +167,65 @@ async function applyRules(name: string, cur: Account | null, equity: number, rul
   }
   if (!sets.length) return;
   await db.execute({ sql: `UPDATE trade_accounts SET ${sets.join(", ")} WHERE name=?`, args: [...args, name] });
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Estado do desafio e datas. Uma conta encerrada (falhada/passada) deixa de ter activos. */
+async function applyStatus(name: string, cur: Account | null, patch: AccountPatch): Promise<void> {
+  const sets: string[] = [];
+  const args: Array<string | null> = [];
+  if (patch.started_at !== undefined) {
+    sets.push("started_at=?");
+    args.push(isDay(patch.started_at) ? patch.started_at : null);
+  } else if (!cur) {
+    sets.push("started_at=?");
+    args.push(today());
+  }
+  if (patch.status && isAccountStatus(patch.status) && patch.status !== cur?.status) {
+    const closed = patch.status === "failed" || patch.status === "passed";
+    sets.push("status=?", "ended_at=?");
+    args.push(patch.status, closed ? today() : null);
+    if (closed) sets.push("symbols=''");
+  }
+  if (!sets.length) return;
+  await db.execute({ sql: `UPDATE trade_accounts SET ${sets.join(", ")} WHERE name=?`, args: [...args, name] });
+}
+
+/**
+ * Encerra um desafio (falhado ou passado) e abre o seguinte com as mesmas regras e activos.
+ * Se a conta nova já existir (ex.: criada vazia), recebe as regras; o capital só é reposto se estiver a zero.
+ * Devolve null se a conta antiga não existir ou os nomes forem iguais.
+ */
+export async function restartChallenge(oldName: string, newName: string, outcome: "failed" | "passed"): Promise<Account | null> {
+  const nm = newName.trim();
+  const accounts = await listAccounts();
+  const old = accounts.find((a) => a.name === oldName);
+  if (!old || !nm || nm === oldName) return null;
+  const next = nextChallenge(old, today());
+  const existing = accounts.find((a) => a.name === nm);
+  await upsertAccount(oldName, { status: outcome });
+  const equity = existing && existing.equity > 0 ? existing.equity : next.equity;
+  await upsertAccount(nm, {
+    kind: next.kind,
+    currency: next.currency,
+    symbols: [...new Set([...(existing?.symbols ?? []), ...next.symbols])],
+    equity,
+    status: "active",
+    started_at: existing?.started_at ?? next.started_at,
+    rules: {
+      start_balance: next.start_balance,
+      daily_dd_pct: next.daily_dd_pct,
+      max_dd_pct: next.max_dd_pct,
+      max_dd_type: next.max_dd_type,
+      profit_target_pct: next.profit_target_pct,
+      reset_hour_utc: next.reset_hour_utc,
+      phase: next.phase,
+      day_start_equity: equity,
+    },
+  });
+  return (await listAccounts()).find((a) => a.name === nm) ?? null;
 }
 
 export type { MaxDdType };

@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { JOURNAL_PAIRS, canonicalizePair, isSessionPair } from "@/lib/pairs";
 import { validateTrade } from "@/lib/risk";
-import { netPnl, tradeFees } from "@/lib/accounts";
+import { netPnl, STATUS_LABEL, tradeAccountName, tradeFees, type Account } from "@/lib/accounts";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",purple:"#c084fc",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
 
@@ -327,7 +327,8 @@ function JournalInner() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number|null>(null);
   const [tab, setTab] = useState<"basic"|"technical"|"psychological"|"screenshots">("basic");
-  const [filter, setFilter] = useState({outcome:"",setup:"",direction:""});
+  const [filter, setFilter] = useState({outcome:"",setup:"",direction:"",account:""});
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [selected, setSelected] = useState<any>(null);
@@ -398,9 +399,11 @@ function JournalInner() {
   const openedId = useRef<number|null>(null);
   const load = () => {
     Promise.all([
-      fetch("/api/trades?limit=200&include_pending=1").then(r=>{ if(!r.ok) throw new Error("trades "+r.status); return r.json(); }),
+      fetch("/api/trades?limit=1000&include_pending=1").then(r=>{ if(!r.ok) throw new Error("trades "+r.status); return r.json(); }),
       fetch("/api/setups").then(r=>{ if(!r.ok) throw new Error("setups "+r.status); return r.json(); }),
-    ]).then(([t,s])=>{
+      fetch("/api/accounts").then(r=>r.ok?r.json():null).catch(()=>null),
+    ]).then(([t,s,a])=>{
+      if (a?.accounts) setAccounts(a.accounts);
       setTrades(t);
       setSetupNames(s.map((x:any)=>x.name));
       // Os sinais do motor vivem na página Sinais e na Mesa. Aqui só entram quando os abres
@@ -473,8 +476,13 @@ function JournalInner() {
     t.outcome!=="PENDING" &&
     (!filter.outcome||t.outcome===filter.outcome)&&
     (!filter.setup||t.setup===filter.setup)&&
-    (!filter.direction||t.direction===filter.direction)
+    (!filter.direction||t.direction===filter.direction)&&
+    (!filter.account||(filter.account==="__none"?!tradeAccountName(t,accounts):tradeAccountName(t,accounts)===filter.account))
   );
+  const closedFiltered = filtered.filter(t=>t.outcome==="WIN"||t.outcome==="LOSS"||t.outcome==="BE");
+  const filteredNet = closedFiltered.reduce((s,t)=>s+netPnl(t),0);
+  const filteredWins = closedFiltered.filter(t=>t.outcome==="WIN").length;
+  const offPlan = closedFiltered.filter(t=>!Number(t.followed_plan)).length;
 
   const TabBtn = ({id,label}:{id:any;label:string}) => (
     <button onClick={()=>setTab(id)} style={{
@@ -814,6 +822,11 @@ function JournalInner() {
       {/* ── FILTERS ── */}
       <div style={{ display:"flex",gap:10,alignItems:"center",flexWrap:"wrap" }}>
         <span style={{ fontSize:9,color:C.muted,letterSpacing:1.5 }}>FILTRAR:</span>
+        <select value={filter.account} onChange={e=>setFilter(f=>({...f,account:e.target.value}))} style={{width:220}} title="Conta / desafio">
+          <option value="">Todas as contas</option>
+          {accounts.map(a=><option key={a.name} value={a.name}>{a.name}{a.status&&a.status!=="active"?` · ${STATUS_LABEL[a.status]}`:""}</option>)}
+          <option value="__none">Sem conta (antes das contas)</option>
+        </select>
         <select value={filter.outcome} onChange={e=>setFilter(f=>({...f,outcome:e.target.value}))} style={{width:130}}>
           <option value="">Todos resultados</option>
           {["WIN","LOSS","BE","RUNNING"].map(v=><option key={v}>{v}</option>)}
@@ -827,7 +840,14 @@ function JournalInner() {
           <option value="LONG">LONG</option>
           <option value="SHORT">SHORT</option>
         </select>
-        <span style={{ fontSize:10,color:C.muted,marginLeft:"auto" }}>{filtered.length} trades</span>
+        <span style={{ fontSize:10,color:C.muted,marginLeft:"auto" }}>
+          {filtered.length} trades
+          {closedFiltered.length>0&&<>
+            {" · "}<span style={{color:filteredNet>=0?C.green:C.red}}>{filteredNet>=0?"+":""}{filteredNet.toFixed(2)}</span>
+            {` · ${Math.round(filteredWins/closedFiltered.length*100)}% ganhas`}
+            {offPlan>0&&<span style={{color:C.red}}>{` · ${offPlan} fora do plano`}</span>}
+          </>}
+        </span>
       </div>
 
       {/* ── TABLE ── */}
@@ -847,7 +867,10 @@ function JournalInner() {
                 <tr key={t.id} onClick={()=>setSelected(selected?.id===t.id?null:t)}
                   style={{ cursor:"pointer",background:selected?.id===t.id?"#111827":"transparent" }}>
                   <td style={{ color:C.muted,whiteSpace:"nowrap",fontSize:11 }}>{t.date}</td>
-                  <td style={{ color:"#e2e8f0",fontWeight:500 }}>{t.pair}</td>
+                  <td style={{ color:"#e2e8f0",fontWeight:500 }}>
+                    {t.pair}
+                    {!filter.account&&tradeAccountName(t,accounts)&&<div style={{fontSize:9,color:C.muted,fontWeight:400}}>{tradeAccountName(t,accounts)}</div>}
+                  </td>
                   <td>
                     <span style={{ fontSize:9,padding:"2px 6px",borderRadius:10,background:t.direction==="LONG"?"#1e3a5f":"#3b1a1a",color:t.direction==="LONG"?"#7dd3fc":"#fca5a5" }}>{t.direction}</span>
                   </td>

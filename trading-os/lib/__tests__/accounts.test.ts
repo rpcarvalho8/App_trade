@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountForSymbolIn, costInR, equityDelta, costsByAccount, DEFAULT_ACCOUNTS, netPnl, nextPeak, parseSymbols, toEur, tradeFees, usdPerAccountUnit } from "@/lib/accounts";
+import { accountForSymbolIn, costInR, equityDelta, costsByAccount, DEFAULT_ACCOUNTS, isAccountStatus, isOpenAccount, netPnl, nextChallenge, nextPeak, parseSymbols, toEur, tradeAccountName, tradeFees, usdPerAccountUnit, type Account } from "@/lib/accounts";
 
 describe("contas", () => {
   it("conta por activo: ouro na prop firm, SOL na Kraken", () => {
@@ -71,5 +71,63 @@ describe("custos", () => {
     expect(equityDelta({ outcome: "RUNNING", pnl: 40 }, 38)).toEqual({ target: 0, delta: -38 });
     expect(equityDelta({ outcome: "PENDING", pnl: null }, null)).toEqual({ target: 0, delta: 0 });
     expect(equityDelta({ outcome: "LOSS", pnl: -25, swap_funding: 0.5 }, null).delta).toBe(-25.5);
+  });
+});
+
+describe("desafios", () => {
+  const old: Account = {
+    name: "FundingPips",
+    kind: "prop",
+    currency: "USD",
+    symbols: ["XAUUSD"],
+    equity: 4582.76,
+    peak_equity: 5038.01,
+    status: "active",
+    start_balance: 5000,
+    daily_dd_pct: 5,
+    max_dd_pct: 10,
+    max_dd_type: "static",
+    profit_target_pct: 8,
+    reset_hour_utc: 22,
+    phase: "Fase 1",
+  };
+
+  it("novo desafio herda regras e activos e repõe o capital no tamanho da conta", () => {
+    const n = nextChallenge(old, "2026-12-03");
+    expect(n.equity).toBe(5000);
+    expect(n.peak_equity).toBe(5000);
+    expect(n.day_start_equity).toBe(5000);
+    expect(n.symbols).toEqual(["XAUUSD"]);
+    expect(n.daily_dd_pct).toBe(5);
+    expect(n.max_dd_pct).toBe(10);
+    expect(n.profit_target_pct).toBe(8);
+    expect(n.status).toBe("active");
+    expect(n.started_at).toBe("2026-12-03");
+    expect(n.ended_at).toBeNull();
+  });
+
+  it("sem tamanho definido usa o pico", () => {
+    expect(nextChallenge({ ...old, start_balance: null }, "2026-12-03").equity).toBe(5038.01);
+  });
+
+  it("conta encerrada não conta para os travões", () => {
+    expect(isOpenAccount({ status: "active" })).toBe(true);
+    expect(isOpenAccount({ status: "funded" })).toBe(true);
+    expect(isOpenAccount({})).toBe(true);
+    expect(isOpenAccount({ status: "failed" })).toBe(false);
+    expect(isOpenAccount({ status: "passed" })).toBe(false);
+  });
+
+  it("conta da trade: a do P&L aplicado; abertas seguem o activo", () => {
+    const accts = [{ name: "FundingPips #2", symbols: ["XAUUSD"] }];
+    expect(tradeAccountName({ equity_account: "FundingPips", outcome: "LOSS", pair: "XAUUSD" }, accts)).toBe("FundingPips");
+    expect(tradeAccountName({ equity_account: null, outcome: "PENDING", pair: "XAUUSD" }, accts)).toBe("FundingPips #2");
+    expect(tradeAccountName({ equity_account: "", outcome: "RUNNING", pair: "GOLD" }, accts)).toBe("FundingPips #2");
+    expect(tradeAccountName({ equity_account: null, outcome: "WIN", pair: "XAUUSD" }, accts)).toBeNull();
+  });
+
+  it("valida estados", () => {
+    expect(isAccountStatus("failed")).toBe(true);
+    expect(isAccountStatus("closed")).toBe(false);
   });
 });

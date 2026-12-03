@@ -324,6 +324,10 @@ async function migrateSignalJournal(): Promise<void> {
     ["day_start_date", "TEXT"],
     ["reset_hour_utc", "INTEGER DEFAULT 22"],
     ["phase", "TEXT"],
+    // Desafios: estado (active/failed/passed/funded) e datas de início e fim.
+    ["status", "TEXT DEFAULT 'active'"],
+    ["started_at", "TEXT"],
+    ["ended_at", "TEXT"],
   ]);
   // Contas iniciais só numa base vazia: ouro no desafio FundingPips, SOL na Kraken.
   const n = await db.execute("SELECT COUNT(*) AS n FROM trade_accounts");

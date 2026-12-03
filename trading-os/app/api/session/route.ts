@@ -6,7 +6,7 @@ import { PLAYBOOKS, type SessionAsset } from "@/lib/playbooks";
 import { recentAlerts } from "@/lib/alert-ws";
 import { dailyGuard } from "@/lib/risk";
 import { getEurUsd, listAccounts } from "@/lib/accounts-db";
-import { toEur, type Account } from "@/lib/accounts";
+import { isOpenAccount, toEur, type Account } from "@/lib/accounts";
 import { propStatus } from "@/lib/prop-rules";
 
 export const runtime = "nodejs";
@@ -60,11 +60,11 @@ export async function GET(req: Request) {
   // Sem capital no pedido: capital total das contas no servidor (prop firms + corretoras), em EUR.
   if (!(Number.isFinite(equity) && equity > 0)) {
     const eurusd = await getEurUsd().catch(() => null);
-    equity = accts.reduce((sum, a) => sum + toEur(a.equity, a.currency, eurusd), 0);
+    equity = accts.filter((a) => isOpenAccount(a)).reduce((sum, a) => sum + toEur(a.equity, a.currency, eurusd), 0);
   }
   // Regras de cada prop firm (perda diária, perda total, profit target).
   const now = Date.now();
-  const prop = accts.map((a) => propStatus(a, now)).filter((s) => s != null);
+  const prop = accts.filter((a) => isOpenAccount(a)).map((a) => propStatus(a, now)).filter((s) => s != null);
   // O motor de sinais lê daqui o capital para sugerir o lote e o stop máximo.
   if (Number.isFinite(equity) && equity > 0) await setSetting("equity", String(equity)).catch(() => {});
   const fx = Number(params.get("usd_per_unit"));

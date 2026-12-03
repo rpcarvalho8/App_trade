@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KIND_LABEL, type Account, type AccountCurrency, type AccountKind } from "@/lib/accounts";
+import { isOpenAccount, KIND_LABEL, STATUS_LABEL, type Account, type AccountCurrency, type AccountKind, type AccountStatus } from "@/lib/accounts";
 
 const C = {
   card: "#0d1929",
@@ -16,12 +16,12 @@ const C = {
 
 type Resp = { accounts?: Account[]; error?: string };
 
-async function call(method: "PUT" | "DELETE", body: Record<string, unknown>): Promise<Resp> {
+async function call(method: "PUT" | "POST" | "DELETE", body: Record<string, unknown>): Promise<Resp> {
   const url = method === "DELETE" ? `/api/accounts?name=${encodeURIComponent(String(body.name))}` : "/api/accounts";
   const r = await fetch(url, {
     method,
     headers: { "Content-Type": "application/json" },
-    body: method === "PUT" ? JSON.stringify(body) : undefined,
+    body: method === "DELETE" ? undefined : JSON.stringify(body),
   });
   const d = (await r.json().catch(() => ({}))) as Resp;
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
@@ -55,7 +55,7 @@ export default function AccountsPanel({
   });
   const current = asset ? accounts.find((a) => a.symbols.includes(asset)) ?? null : null;
 
-  const run = (method: "PUT" | "DELETE", body: Record<string, unknown>) => {
+  const run = (method: "PUT" | "POST" | "DELETE", body: Record<string, unknown>) => {
     setErr("");
     call(method, body)
       .then((d) => d.accounts && onChange(d.accounts))
@@ -78,7 +78,7 @@ export default function AccountsPanel({
         <span style={{ fontSize: 9, color: C.muted, letterSpacing: 1 }}>CONTA DO {asset}</span>
         <select value={current?.name ?? ""} onChange={(e) => assign(e.target.value)} style={sel}>
           {!current && <option value="">— sem conta —</option>}
-          {accounts.map((a) => (
+          {accounts.filter((a) => isOpenAccount(a) || a.name === current?.name).map((a) => (
             <option key={a.name} value={a.name}>
               {a.name} · {KIND_LABEL[a.kind]} · {a.currency}
             </option>
@@ -129,7 +129,14 @@ export default function AccountsPanel({
                 ✕
               </button>
             </div>
-            {a.kind === "prop" && <RulesRow account={a} onSave={(rules) => run("PUT", { name: a.name, rules })} />}
+            {a.kind === "prop" && (
+              <RulesRow
+                account={a}
+                onSave={(rules) => run("PUT", { name: a.name, rules })}
+                onStatus={(patch) => run("PUT", { name: a.name, ...patch })}
+                onRestart={(next, outcome) => run("POST", { action: "restart", name: a.name, next, outcome })}
+              />
+            )}
             </div>
           ))}
           <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 0.7fr auto", gap: 6, marginTop: 4 }}>
@@ -164,7 +171,20 @@ export default function AccountsPanel({
 }
 
 /** Regras da prop firm (gravam ao sair de cada campo). Valores em % excepto tamanho, início do dia e hora. */
-function RulesRow({ account: a, onSave }: { account: Account; onSave: (rules: Record<string, unknown>) => void }) {
+function RulesRow({
+  account: a,
+  onSave,
+  onStatus,
+  onRestart,
+}: {
+  account: Account;
+  onSave: (rules: Record<string, unknown>) => void;
+  onStatus: (patch: { status?: AccountStatus; started_at?: string | null }) => void;
+  onRestart: (next: string, outcome: "failed" | "passed") => void;
+}) {
+  const [next, setNext] = useState("");
+  const [outcome, setOutcome] = useState<"failed" | "passed">("failed");
+  const open = isOpenAccount(a);
   const field = (key: keyof Account, label: string, step = "any", width = 70) => (
     <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
       {label}
@@ -210,6 +230,57 @@ function RulesRow({ account: a, onSave }: { account: Account; onSave: (rules: Re
           style={{ background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11, width: 80 }}
         />
       </label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
+        ESTADO
+        <select
+          value={a.status ?? "active"}
+          onChange={(e) => onStatus({ status: e.target.value as AccountStatus })}
+          style={{ background: C.card, color: open ? C.secondary : C.red, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11 }}
+        >
+          {(Object.keys(STATUS_LABEL) as AccountStatus[]).map((k) => (
+            <option key={k} value={k}>
+              {STATUS_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 9, color: C.muted }}>
+        INÍCIO
+        <input
+          key={`${a.name}-start-${a.started_at ?? ""}`}
+          type="date"
+          defaultValue={a.started_at ?? ""}
+          onBlur={(e) => e.target.value !== (a.started_at ?? "") && onStatus({ started_at: e.target.value || null })}
+          style={{ background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11 }}
+        />
+      </label>
+      {a.ended_at && <span style={{ fontSize: 10, color: C.muted, alignSelf: "center" }}>fim {a.ended_at}</span>}
+      {open && (
+        <div style={{ display: "flex", gap: 4, alignItems: "flex-end", flexBasis: "100%" }}>
+          <span style={{ fontSize: 9, color: C.muted, alignSelf: "center" }}>ENCERRAR E ABRIR NOVO DESAFIO</span>
+          <select value={outcome} onChange={(e) => setOutcome(e.target.value as "failed" | "passed")} style={{ background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11 }}>
+            <option value="failed">Falhado</option>
+            <option value="passed">Passado</option>
+          </select>
+          <input
+            value={next}
+            placeholder={`${a.name} #2`}
+            onChange={(e) => setNext(e.target.value)}
+            style={{ background: C.card, color: C.secondary, border: `1px solid ${C.border}`, borderRadius: 4, padding: "3px 5px", fontSize: 11, width: 160 }}
+          />
+          <button
+            disabled={!next.trim() || next.trim() === a.name}
+            title="A conta actual fica como histórico (com as trades dela) e a nova recebe as mesmas regras, activos e capital inicial."
+            onClick={() => {
+              onRestart(next.trim(), outcome);
+              setNext("");
+            }}
+            style={{ background: C.amber, color: "#0a1220", border: "none", borderRadius: 4, padding: "4px 10px", fontSize: 11, cursor: "pointer", opacity: next.trim() ? 1 : 0.5 }}
+          >
+            Novo desafio
+          </button>
+        </div>
+      )}
     </div>
   );
 }

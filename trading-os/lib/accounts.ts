@@ -3,9 +3,28 @@
  */
 
 import type { PropRules } from "@/lib/prop-rules";
+import { canonicalizePair } from "@/lib/pairs";
 
 export type AccountKind = "prop" | "broker";
 export type AccountCurrency = "EUR" | "USD";
+/** Estado da conta: um desafio falhado ou passado fica como histórico, com as trades dele. */
+export type AccountStatus = "active" | "failed" | "passed" | "funded";
+
+export const STATUS_LABEL: Record<AccountStatus, string> = {
+  active: "Activa",
+  failed: "Falhada",
+  passed: "Passada",
+  funded: "Financiada",
+};
+
+/** Conta em uso (activa ou financiada): só estas contam para travões e barra de risco. */
+export function isOpenAccount(a: { status?: AccountStatus | null }): boolean {
+  return a.status !== "failed" && a.status !== "passed";
+}
+
+export function isAccountStatus(v: unknown): v is AccountStatus {
+  return v === "active" || v === "failed" || v === "passed" || v === "funded";
+}
 
 /** Conta onde operas: prop firm (ex.: FundingPips) ou corretora (ex.: Kraken). Regras de prop firm em PropRules. */
 export interface Account extends Partial<PropRules> {
@@ -20,6 +39,11 @@ export interface Account extends Partial<PropRules> {
   /** Maior capital já registado (base do drawdown total da Fase 3). */
   peak_equity: number;
   updated_at?: string;
+  /** Activa por omissão. Falhada/Passada = desafio encerrado (sem activos). */
+  status?: AccountStatus;
+  /** Início e fim do desafio (AAAA-MM-DD). */
+  started_at?: string | null;
+  ended_at?: string | null;
 }
 
 export const KIND_LABEL: Record<AccountKind, string> = { prop: "Prop firm", broker: "Corretora" };
@@ -168,4 +192,45 @@ export function equityDelta(
   const target = closed && t.pnl != null && t.pnl !== "" ? Math.round(netPnl(t) * 100) / 100 : 0;
   const prev = Number(applied) || 0;
   return { target, delta: Math.round((target - prev) * 100) / 100 };
+}
+
+/**
+ * Conta de uma trade no journal: a conta onde o P&L foi aplicado (equity_account) ou,
+ * para trades ainda abertas/pendentes, a conta a que o activo está atribuído agora.
+ */
+export function tradeAccountName(
+  t: { equity_account?: unknown; outcome?: unknown; pair?: unknown },
+  accounts: Array<Pick<Account, "name" | "symbols">>
+): string | null {
+  const applied = typeof t.equity_account === "string" && t.equity_account.trim() ? t.equity_account.trim() : null;
+  if (applied) return applied;
+  const open = t.outcome === "PENDING" || t.outcome === "RUNNING";
+  return open ? accountForSymbolIn(accounts, canonicalizePair(String(t.pair ?? "")))?.name ?? null : null;
+}
+
+/**
+ * Novo desafio a partir de um que acabou: mesmas regras, tipo, moeda e activos;
+ * capital e pico repostos no tamanho da conta; começa hoje.
+ */
+export function nextChallenge<T extends Account>(old: T, today: string): Omit<Account, "name"> {
+  const size = typeof old.start_balance === "number" && old.start_balance > 0 ? old.start_balance : old.peak_equity || old.equity;
+  return {
+    kind: old.kind,
+    currency: old.currency,
+    symbols: [...old.symbols],
+    equity: size,
+    peak_equity: size,
+    status: "active",
+    started_at: today,
+    ended_at: null,
+    start_balance: old.start_balance ?? null,
+    daily_dd_pct: old.daily_dd_pct ?? null,
+    max_dd_pct: old.max_dd_pct ?? null,
+    max_dd_type: old.max_dd_type ?? "static",
+    profit_target_pct: old.profit_target_pct ?? null,
+    day_start_equity: size,
+    day_start_date: null,
+    reset_hour_utc: old.reset_hour_utc ?? 22,
+    phase: old.phase ?? null,
+  };
 }

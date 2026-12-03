@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initDB } from "@/lib/db";
-import { deleteAccount, getEurUsd, listAccounts, upsertAccount, type RulesPatch } from "@/lib/accounts-db";
+import { deleteAccount, getEurUsd, listAccounts, restartChallenge, upsertAccount, type RulesPatch } from "@/lib/accounts-db";
 import { propStatus } from "@/lib/prop-rules";
-import { isAccountKind, parseSymbols } from "@/lib/accounts";
+import { isAccountKind, isAccountStatus, isOpenAccount, parseSymbols } from "@/lib/accounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET() {
   await initDB();
   const [accounts, eurusd] = await Promise.all([listAccounts(), getEurUsd()]);
   const now = Date.now();
-  const prop = accounts.map((a) => propStatus(a, now)).filter(Boolean);
+  const prop = accounts.filter((a) => isOpenAccount(a)).map((a) => propStatus(a, now)).filter(Boolean);
   return NextResponse.json({ accounts, eurusd, prop });
 }
 
@@ -29,6 +29,12 @@ export async function PUT(req: NextRequest) {
   const equity = b.equity === undefined || b.equity === "" || b.equity === null ? undefined : Number(b.equity);
   if (equity !== undefined && (!Number.isFinite(equity) || equity < 0)) {
     return NextResponse.json({ error: "capital inválido" }, { status: 422 });
+  }
+  if (b.status !== undefined && !isAccountStatus(b.status)) {
+    return NextResponse.json({ error: "estado tem de ser active, failed, passed ou funded" }, { status: 422 });
+  }
+  if (b.started_at !== undefined && b.started_at !== null && b.started_at !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.started_at))) {
+    return NextResponse.json({ error: "data de início inválida (AAAA-MM-DD)" }, { status: 422 });
   }
   if (b.kind !== undefined && !isAccountKind(b.kind)) return NextResponse.json({ error: "tipo tem de ser prop ou broker" }, { status: 422 });
   if (b.currency !== undefined && b.currency !== "EUR" && b.currency !== "USD") {
@@ -56,8 +62,27 @@ export async function PUT(req: NextRequest) {
     kind: isAccountKind(b.kind) ? b.kind : undefined,
     symbols: b.symbols === undefined ? undefined : parseSymbols(b.symbols),
     rename: typeof b.rename === "string" ? b.rename.slice(0, 40) : undefined,
+    status: isAccountStatus(b.status) ? b.status : undefined,
+    started_at: b.started_at === undefined ? undefined : b.started_at ? String(b.started_at) : null,
   });
   if (!acct) return NextResponse.json({ error: "já existe uma conta com esse nome" }, { status: 409 });
+  return NextResponse.json({ account: acct, accounts: await listAccounts() });
+}
+
+/**
+ * Encerra um desafio e abre o seguinte com as mesmas regras e activos:
+ * { action: "restart", name: "<conta antiga>", next: "<conta nova>", outcome: "failed" | "passed" }.
+ */
+export async function POST(req: NextRequest) {
+  await initDB();
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (b.action !== "restart") return NextResponse.json({ error: "acção desconhecida" }, { status: 400 });
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  const next = typeof b.next === "string" ? b.next.trim().slice(0, 40) : "";
+  const outcome = b.outcome === "passed" ? "passed" : b.outcome === "failed" ? "failed" : null;
+  if (!name || !next || !outcome) return NextResponse.json({ error: "conta antiga, conta nova e resultado são obrigatórios" }, { status: 400 });
+  const acct = await restartChallenge(name, next, outcome);
+  if (!acct) return NextResponse.json({ error: "conta não encontrada ou nome igual ao antigo" }, { status: 404 });
   return NextResponse.json({ account: acct, accounts: await listAccounts() });
 }
 

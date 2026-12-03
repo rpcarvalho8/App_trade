@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import AccountsPanel from "@/app/components/AccountsPanel";
-import { KIND_LABEL, type Account } from "@/lib/accounts";
+import { isOpenAccount, KIND_LABEL, STATUS_LABEL, type Account } from "@/lib/accounts";
 import { propStatus } from "@/lib/prop-rules";
 
 const C = { accent: "#4af0c4", green: "#4ade80", red: "#f87171", amber: "#fbbf24", muted: "#475569", secondary: "#94a3b8", border: "#1e2d45", card: "#0d1929" };
@@ -29,18 +29,24 @@ export default function ContasPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
         {accounts.map((a) => {
-          const st = propStatus(a, now);
+          const open = isOpenAccount(a);
+          const st = open ? propStatus(a, now) : null;
           return (
-            <div key={a.name} style={{ background: C.card, border: `1px solid ${st?.breached ? C.red : C.border}`, borderRadius: 8, padding: 14 }}>
+            <div key={a.name} style={{ background: C.card, border: `1px solid ${st?.breached ? C.red : C.border}`, borderRadius: 8, padding: 14, opacity: open ? 1 : 0.55 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <span style={{ color: "#e2e8f0", fontWeight: 600, fontSize: 14 }}>{a.name}</span>
                 <span style={{ color: C.muted, fontSize: 10 }}>
                   {KIND_LABEL[a.kind]}
                   {a.phase ? ` · ${a.phase}` : ""} · {a.currency}
+                  {a.status && a.status !== "active" ? ` · ${STATUS_LABEL[a.status]}` : ""}
                 </span>
               </div>
               <div style={{ fontSize: 22, fontWeight: 700, color: "#e2e8f0", marginTop: 6 }}>{a.equity ? a.equity.toFixed(2) : "—"}</div>
-              <div style={{ fontSize: 10, color: C.muted }}>{a.symbols.length ? a.symbols.join(", ") : "sem activos"}</div>
+              <div style={{ fontSize: 10, color: C.muted }}>
+                {a.symbols.length ? a.symbols.join(", ") : "sem activos"}
+                {a.started_at ? ` · desde ${a.started_at}` : ""}
+                {a.ended_at ? ` até ${a.ended_at}` : ""}
+              </div>
               {st && (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginTop: 10, fontSize: 11 }}>
                   <div>
@@ -69,6 +75,7 @@ export default function ContasPage() {
         <div style={{ fontSize: 10, color: C.muted, marginTop: 10, lineHeight: 1.6 }}>
           O capital actualiza-se sozinho com o P&amp;L líquido das trades fechadas no journal. «Início do dia» é o equity com que a prop firm começou o dia
           (no dashboard da FundingPips, «Todays Starting Equity»); se não o preencheres, a app usa o capital no primeiro registo do dia.
+          Quando um desafio acaba, usa «Novo desafio»: a conta antiga fica como histórico (filtrável no Journal) e a nova herda regras, activos e capital inicial.
         </div>
       </div>
     </div>
