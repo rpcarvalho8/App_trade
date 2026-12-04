@@ -8,7 +8,7 @@ import DayRiskBar from "./components/DayRiskBar";
 import SidePanel, { type PanelId } from "./components/SidePanel";
 
 /**
- * Três zonas: Operar (o que usas com o mercado aberto), Rever (depois da sessão) e Configurar.
+ * Zonas: Operar (o que usas com o mercado aberto), Rever (depois da sessão), Evoluir (estudo diário) e Configurar.
  * Morning Brief e AI Coach abrem como painéis laterais a partir da barra do topo.
  */
 const navGroups = [
@@ -22,6 +22,9 @@ const navGroups = [
     { href:"/performance", label:"Performance", icon:"▲" },
     { href:"/weekly-journal", label:"Journal Semanal", icon:"📅" },
     { href:"/", label:"Overview", icon:"◈" },
+  ]},
+  { title:"EVOLUIR", items:[
+    { href:"/estudo", label:"Estudo", icon:"✎" },
   ]},
   { title:"CONFIGURAR", items:[
     { href:"/contas", label:"Contas e regras", icon:"◐" },
