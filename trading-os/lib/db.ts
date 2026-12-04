@@ -2,6 +2,7 @@ import { createClient } from "@libsql/client";
 import path from "path";
 import fs from "fs";
 import { canonicalizePair } from "@/lib/pairs";
+import { SEED_RESOURCES } from "@/lib/study";
 
 const DB_PATH = path.join(process.cwd(), "trading.db");
 
@@ -344,6 +345,42 @@ async function migrateSignalJournal(): Promise<void> {
      WHERE name='FundingPips' AND kind='prop' AND start_balance IS NULL`
   );
   await migrateChallenges();
+  await ensureStudyTables();
+}
+
+/**
+ * Área de Estudo: um registo por dia (feito + nota curta) e a biblioteca de recursos.
+ * As sugestões iniciais entram uma única vez; se o Rui as apagar, não voltam.
+ */
+async function ensureStudyTables(): Promise<void> {
+  await db.executeMultiple(`
+    CREATE TABLE IF NOT EXISTS study_log (
+      date TEXT PRIMARY KEY,
+      done INTEGER NOT NULL DEFAULT 0,
+      note TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS study_resources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      author TEXT DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'livro',
+      topic TEXT NOT NULL DEFAULT 'geral',
+      url TEXT DEFAULT '',
+      note TEXT DEFAULT '',
+      suggested INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+  `);
+  if ((await getSetting("study_resources_seeded")) === "1") return;
+  await db.batch(
+    SEED_RESOURCES.map((r) => ({
+      sql: "INSERT INTO study_resources (title, author, kind, topic, url, note, suggested) VALUES (?,?,?,?,?,?,1)",
+      args: [r.title, r.author, r.kind, r.topic, r.url, r.note],
+    })),
+    "write"
+  );
+  await setSetting("study_resources_seeded", "1");
 }
 
 /**
