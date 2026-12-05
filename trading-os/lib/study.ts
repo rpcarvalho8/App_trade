@@ -298,8 +298,58 @@ export const BLOCK_SLOTS = [
   { from: "05:55", to: "06:00", title: "Preparação do dia: plano de trades (máx. 200 €)" },
 ] as const;
 
-/** Fila de temas (segunda → sábado). A revisão semanal de domingo fica nos blocos de domingo que já existem. */
-export const STUDY_QUEUE: StudyDay[] = [1, 2, 3, 4, 5, 6].map((w) => studyDayFor(w));
+/**
+ * Temas extra que estavam em eventos próprios de domingo («📈 Estudo Trading 3/6–6/6», removidos para
+ * não haver blocos a mais). Entram na fila do bloco P1. weekday = -1: não pertencem a um dia fixo.
+ */
+export const EXTRA_TOPICS: StudyDay[] = [
+  {
+    weekday: -1, label: "Extra", title: "SMC: estrutura e liquidez", topic: "smc", asset: "XAUUSD",
+    focus: [
+      "BOS só com fecho de corpo; CHoCH verdadeiro vs fake CHoCH.",
+      "Mapa de liquidez: PDH/PDL, PWH/PWL, máximos/mínimos iguais.",
+      "Guia knowledge/guia-estudo-xau-sol.md, secções 4 (semanas 1–2) e 5 (XAUUSD).",
+    ],
+    exercise: "No M15 do ouro desta semana: marca os PDH/PDL varridos e encontra 3 fake CHoCH/BOS.",
+    notePrompt: "Quando é que um sweep é entrada e quando é ruído?",
+  },
+  {
+    weekday: -1, label: "Extra", title: "Wyckoff + Elliott + SMC juntos", topic: "wyckoff", asset: "AMBOS",
+    focus: [
+      "Ler o mesmo setup nas três linguagens e só considerar a trade quando concordam.",
+      "SOLUSD: beta ao BTC, funding e liquidações (guia, secção 6).",
+      "Guia, secção 1 (mapa único).",
+    ],
+    exercise: "3 gráficos (2 XAU, 1 SOL): leitura Wyckoff / Elliott / SMC e decisão. Passa 1 pela Análise Visual da app e compara com a IA.",
+    notePrompt: "Que escola me dá mais falsos positivos?",
+  },
+  {
+    weekday: -1, label: "Extra", title: "Execução e Daily Report Card", topic: "geral", asset: "AMBOS",
+    focus: [
+      "Checklist universal antes de qualquer entrada (guia, secção 9).",
+      "Rever as trades do mês contra a checklist.",
+      "Identificar o erro mais repetido.",
+    ],
+    exercise: "Passa as trades do mês pela checklist e conta quantas falham em cada ponto.",
+    notePrompt: "Que regra entra no playbook e que regra sai?",
+  },
+];
+
+/**
+ * Fila de temas do bloco P1. A revisão semanal de domingo fica nos blocos de domingo que já existem
+ * («Rever Trades», «Retrospetiva»), por isso não entra aqui.
+ */
+export const STUDY_QUEUE: StudyDay[] = [
+  studyDayFor(1), // risco
+  studyDayFor(2), // psicologia
+  studyDayFor(3), // SMC: liquidez e entradas
+  EXTRA_TOPICS[0], // SMC: estrutura e liquidez
+  studyDayFor(4), // estrutura e viés HTF
+  studyDayFor(5), // backtest
+  studyDayFor(6), // Wyckoff
+  EXTRA_TOPICS[1], // três escolas
+  EXTRA_TOPICS[2], // execução e DRC
+];
 
 /** Primeiro dia em que o plano adaptativo conta faltas (antes disto não havia registo). */
 export const PLAN_START = "2026-12-07";

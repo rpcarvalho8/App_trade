@@ -64,7 +64,7 @@ describe("plano adaptativo no bloco de trading", () => {
     expect(p.studied[0]).toEqual({ date: "2026-12-07", title: STUDY_QUEUE[0].title });
   });
   it("a fila volta ao início depois do último tema", () => {
-    const done = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"];
+    const done = Array.from({ length: STUDY_QUEUE.length }, (_, i) => `2026-11-${String(10 + i).padStart(2, "0")}`);
     const p = buildStudyPlan(done, "2026-12-15", 1);
     expect(p.next[0].day.title).toBe(STUDY_QUEUE[0].title);
   });
