@@ -274,3 +274,185 @@ export const SEED_RESOURCES: SeedResource[] = [
   // Por último — Elliott
   { title: "Elliott Wave Principle", author: "A. J. Frost e Robert R. Prechter", kind: "livro", topic: "elliott", url: "https://www.goodreads.com/book/show/1008122", note: "Leitura complementar, depois dos meses 1–3." },
 ];
+
+// ─── Plano adaptativo dentro do bloco de trading ───────────────────────────────────────────────
+//
+// O estudo não tem bloco próprio no calendário: vive dentro do bloco «Trading: Preparação e
+// Estudo (P1)», de segunda a sexta, 05:30–06:00. O plano é uma fila de temas: cada dia marcado
+// como feito avança para o tema seguinte; um dia não feito repete o tema na sessão seguinte.
+
+/** Bloco de trading existente no Google Calendar (não se criam blocos novos). */
+export const TRADING_BLOCK = {
+  title: "Trading: Preparação e Estudo (P1) 📈",
+  start: "05:30",
+  end: "06:00",
+  /** Dias com sessão (Date.getDay()): segunda a sexta, como a recorrência do evento. */
+  weekdays: [1, 2, 3, 4, 5],
+} as const;
+
+/** Divisão dos 30 min do bloco: 25 min de estudo + 5 min de preparação do dia. */
+export const BLOCK_SLOTS = [
+  { from: "05:30", to: "05:35", title: "Regras e trade anterior" },
+  { from: "05:35", to: "05:50", title: "Tema" },
+  { from: "05:50", to: "05:55", title: "Nota escrita" },
+  { from: "05:55", to: "06:00", title: "Preparação do dia: plano de trades (máx. 200 €)" },
+] as const;
+
+/**
+ * Temas extra que estavam em eventos próprios de domingo («📈 Estudo Trading 3/6–6/6», removidos para
+ * não haver blocos a mais). Entram na fila do bloco P1. weekday = -1: não pertencem a um dia fixo.
+ */
+export const EXTRA_TOPICS: StudyDay[] = [
+  {
+    weekday: -1, label: "Extra", title: "SMC: estrutura e liquidez", topic: "smc", asset: "XAUUSD",
+    focus: [
+      "BOS só com fecho de corpo; CHoCH verdadeiro vs fake CHoCH.",
+      "Mapa de liquidez: PDH/PDL, PWH/PWL, máximos/mínimos iguais.",
+      "Guia knowledge/guia-estudo-xau-sol.md, secções 4 (semanas 1–2) e 5 (XAUUSD).",
+    ],
+    exercise: "No M15 do ouro desta semana: marca os PDH/PDL varridos e encontra 3 fake CHoCH/BOS.",
+    notePrompt: "Quando é que um sweep é entrada e quando é ruído?",
+  },
+  {
+    weekday: -1, label: "Extra", title: "Wyckoff + Elliott + SMC juntos", topic: "wyckoff", asset: "AMBOS",
+    focus: [
+      "Ler o mesmo setup nas três linguagens e só considerar a trade quando concordam.",
+      "SOLUSD: beta ao BTC, funding e liquidações (guia, secção 6).",
+      "Guia, secção 1 (mapa único).",
+    ],
+    exercise: "3 gráficos (2 XAU, 1 SOL): leitura Wyckoff / Elliott / SMC e decisão. Passa 1 pela Análise Visual da app e compara com a IA.",
+    notePrompt: "Que escola me dá mais falsos positivos?",
+  },
+  {
+    weekday: -1, label: "Extra", title: "Execução e Daily Report Card", topic: "geral", asset: "AMBOS",
+    focus: [
+      "Checklist universal antes de qualquer entrada (guia, secção 9).",
+      "Rever as trades do mês contra a checklist.",
+      "Identificar o erro mais repetido.",
+    ],
+    exercise: "Passa as trades do mês pela checklist e conta quantas falham em cada ponto.",
+    notePrompt: "Que regra entra no playbook e que regra sai?",
+  },
+];
+
+/**
+ * Fila de temas do bloco P1. A revisão semanal de domingo fica nos blocos de domingo que já existem
+ * («Rever Trades», «Retrospetiva»), por isso não entra aqui.
+ */
+export const STUDY_QUEUE: StudyDay[] = [
+  studyDayFor(1), // risco
+  studyDayFor(2), // psicologia
+  studyDayFor(3), // SMC: liquidez e entradas
+  EXTRA_TOPICS[0], // SMC: estrutura e liquidez
+  studyDayFor(4), // estrutura e viés HTF
+  studyDayFor(5), // backtest
+  studyDayFor(6), // Wyckoff
+  EXTRA_TOPICS[1], // três escolas
+  EXTRA_TOPICS[2], // execução e DRC
+];
+
+/** Primeiro dia em que o plano adaptativo conta faltas (antes disto não havia registo). */
+export const PLAN_START = "2026-12-07";
+
+export function addDays(date: string, days: number): string {
+  return shiftDay(date, days);
+}
+
+export function isSessionDay(date: string): boolean {
+  return (TRADING_BLOCK.weekdays as readonly number[]).includes(weekdayOf(date));
+}
+
+export interface PlannedSession {
+  date: string;
+  weekdayLabel: string;
+  day: StudyDay;
+  /** Posição na fila (0-based) — muda só quando um dia é marcado como feito. */
+  queueIndex: number;
+  /** true se este tema já devia ter sido estudado numa sessão anterior (dia falhado). */
+  carriedOver: boolean;
+}
+
+export interface StudyPlan {
+  today: string;
+  todayDone: boolean;
+  /** Sessões passadas (desde PLAN_START, últimos 14 dias) sem estudo marcado. */
+  missed: { date: string; weekdayLabel: string }[];
+  /** Temas já feitos, do mais recente para o mais antigo (últimos 14 dias). */
+  studied: { date: string; title: string }[];
+  next: PlannedSession[];
+}
+
+const WEEKDAY_LABEL = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+/**
+ * Gera as próximas `count` sessões a partir de hoje (inclui hoje se for dia de sessão e o estudo
+ * ainda não estiver feito). Feito = avança na fila; não feito = o tema passa para a sessão seguinte.
+ */
+export function buildStudyPlan(doneDates: Iterable<string>, today: string, count = 5): StudyPlan {
+  const done = [...new Set(doneDates)].filter((d) => d <= today).sort();
+  const doneSet = new Set(done);
+  const todayDone = doneSet.has(today);
+  const n = STUDY_QUEUE.length;
+
+  // Tema estudado em cada dia feito = posição na fila nessa altura.
+  const studied = done.map((date, i) => ({ date, title: STUDY_QUEUE[i % n].title })).reverse()
+    .filter((s) => s.date >= addDays(today, -13));
+
+  const missed: StudyPlan["missed"] = [];
+  for (let d = addDays(today, -14); d < today; d = addDays(d, 1)) {
+    if (d >= PLAN_START && isSessionDay(d) && !doneSet.has(d)) missed.push({ date: d, weekdayLabel: WEEKDAY_LABEL[weekdayOf(d)] });
+  }
+
+  let idx = done.length; // próximo tema por estudar
+  const lastMissed = missed.length ? missed[missed.length - 1].date : null;
+  const lastDone = done.length ? done[done.length - 1] : null;
+  // O próximo tema está em atraso se houve uma sessão falhada depois do último dia feito.
+  let carried = !!lastMissed && (!lastDone || lastMissed > lastDone);
+
+  const next: PlannedSession[] = [];
+  let d = todayDone ? addDays(today, 1) : today;
+  while (next.length < count) {
+    if (isSessionDay(d)) {
+      next.push({ date: d, weekdayLabel: WEEKDAY_LABEL[weekdayOf(d)], day: STUDY_QUEUE[idx % n], queueIndex: idx % n, carriedOver: carried });
+      idx++;
+      carried = false;
+    }
+    d = addDays(d, 1);
+  }
+  return { today, todayDone, missed, studied, next };
+}
+
+export const CALENDAR_MARK_START = "━━━ 📚 ESTUDO (gerado pela app) ━━━";
+export const CALENDAR_MARK_END = "━━━ fim do estudo ━━━";
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Texto (HTML simples do Google Calendar) a pôr na descrição do bloco P1 desse dia. */
+export function calendarStudySection(s: PlannedSession, plan?: Pick<StudyPlan, "missed">): string {
+  const asset = s.day.asset === "AMBOS" ? "XAUUSD + SOL" : s.day.asset;
+  const lines = [
+    CALENDAR_MARK_START,
+    `<b>Tema: ${esc(s.day.title)}</b> (${asset})${s.carriedOver ? " — em atraso, não ficou feito na última sessão" : ""}`,
+    "",
+    `${BLOCK_SLOTS[0].from}–${BLOCK_SLOTS[0].to} · Regras e trade anterior (estava dentro do plano?)`,
+    `${BLOCK_SLOTS[1].from}–${BLOCK_SLOTS[1].to} · ${esc(s.day.title)}:`,
+    ...s.day.focus.map((f) => `• ${esc(f)}`),
+    `Exercício: ${esc(s.day.exercise)}`,
+    `${BLOCK_SLOTS[2].from}–${BLOCK_SLOTS[2].to} · Nota: ${esc(s.day.notePrompt)}`,
+    `${BLOCK_SLOTS[3].from}–${BLOCK_SLOTS[3].to} · ${BLOCK_SLOTS[3].title}`,
+  ];
+  if (plan && plan.missed.length) lines.push("", `Sessões sem estudo marcado: ${plan.missed.map((m) => `${m.weekdayLabel} ${m.date.slice(8)}/${m.date.slice(5, 7)}`).join(", ")}`);
+  lines.push("", "No fim, marca «Estudo de hoje feito» na página Estudo da app.", CALENDAR_MARK_END);
+  return lines.join("<br>");
+}
+
+/** Substitui (ou acrescenta) a secção de estudo na descrição, sem tocar no resto do texto. */
+export function mergeCalendarDescription(existing: string, section: string): string {
+  const cur = existing ?? "";
+  const a = cur.indexOf(CALENDAR_MARK_START);
+  const b = cur.indexOf(CALENDAR_MARK_END);
+  if (a !== -1 && b !== -1 && b > a) {
+    return cur.slice(0, a) + section + cur.slice(b + CALENDAR_MARK_END.length);
+  }
+  return cur ? `${section}<br><br>${cur}` : section;
+}
