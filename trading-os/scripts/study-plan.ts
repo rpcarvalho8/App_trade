@@ -1,9 +1,9 @@
 /**
  * Plano de estudo para o calendário (usado pela tarefa agendada que atualiza o bloco de trading).
  *
- *   npx tsx scripts/study-plan.ts [--today YYYY-MM-DD] [--count 5]
+ *   npx tsx scripts/study-plan.ts [--today YYYY-MM-DD] [--count 5] [--done 2026-12-07,2026-12-08]
  *
- * Lê só o study_log da trading.db (modo leitura) e imprime JSON com o plano e, para cada sessão,
+ * Lê só o study_log da trading.db (ou usa --done, se dado) e imprime JSON com o plano e, para cada sessão,
  * a secção a pôr na descrição do evento «Trading: Preparação e Estudo (P1)». Não cria eventos.
  */
 import path from "path";
@@ -23,10 +23,12 @@ async function main() {
   const today = arg("today") ?? lisbonToday();
   if (!isISODate(today)) throw new Error("--today inválido (YYYY-MM-DD)");
   const count = Math.max(1, Math.min(10, Number(arg("count") ?? 5)));
-  const dbPath = path.join(__dirname, "..", "trading.db");
-  const db = createClient({ url: `file:${dbPath}` });
+  const doneArg = arg("done");
   let doneDates: string[] = [];
-  try {
+  if (doneArg !== undefined) {
+    doneDates = doneArg.split(",").map((s) => s.trim()).filter(isISODate);
+  } else try {
+    const db = createClient({ url: `file:${path.join(__dirname, "..", "trading.db")}` });
     const r = await db.execute("SELECT date FROM study_log WHERE done = 1");
     doneDates = r.rows.map((x) => String(x.date));
   } catch {
