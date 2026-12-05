@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { STUDY_PLAN, SEED_RESOURCES, studyDayFor, studyStreak, weekdayOf, isISODate } from "@/lib/study";
+import {
+  STUDY_PLAN, SEED_RESOURCES, STUDY_QUEUE, CALENDAR_MARK_START, studyDayFor, studyStreak, weekdayOf, isISODate,
+  buildStudyPlan, calendarStudySection, mergeCalendarDescription,
+} from "@/lib/study";
 
 describe("plano de estudo", () => {
   it("tem um dia para cada dia da semana", () => {
@@ -36,5 +39,43 @@ describe("studyStreak", () => {
   });
   it("atravessa mudança de mês", () => {
     expect(studyStreak(["2026-11-30", "2026-12-01"], "2026-12-01")).toBe(2);
+  });
+});
+
+describe("plano adaptativo no bloco de trading", () => {
+  it("sem registos começa no primeiro tema, só em dias de semana", () => {
+    const p = buildStudyPlan([], "2026-12-05", 5); // sábado
+    expect(p.next.map((s) => s.date)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+    expect(p.next.map((s) => s.day.title)).toEqual(STUDY_QUEUE.slice(0, 5).map((d) => d.title));
+    expect(p.missed).toEqual([]);
+  });
+  it("dia falhado: o tema passa para a sessão seguinte e fica marcado em atraso", () => {
+    const p = buildStudyPlan([], "2026-12-08", 3); // segunda falhada
+    expect(p.missed.map((m) => m.date)).toEqual(["2026-12-07"]);
+    expect(p.next[0]).toMatchObject({ date: "2026-12-08", carriedOver: true });
+    expect(p.next[0].day.title).toBe(STUDY_QUEUE[0].title);
+    expect(p.next[1].carriedOver).toBe(false);
+  });
+  it("hoje feito: o plano começa amanhã com o tema seguinte", () => {
+    const p = buildStudyPlan(["2026-12-07"], "2026-12-07", 2);
+    expect(p.todayDone).toBe(true);
+    expect(p.next[0].date).toBe("2026-12-08");
+    expect(p.next[0].day.title).toBe(STUDY_QUEUE[1].title);
+    expect(p.studied[0]).toEqual({ date: "2026-12-07", title: STUDY_QUEUE[0].title });
+  });
+  it("a fila volta ao início depois do último tema", () => {
+    const done = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"];
+    const p = buildStudyPlan(done, "2026-12-15", 1);
+    expect(p.next[0].day.title).toBe(STUDY_QUEUE[0].title);
+  });
+  it("a secção do calendário substitui-se sem apagar o resto da descrição", () => {
+    const s = buildStudyPlan([], "2026-12-05", 1).next[0];
+    const sec = calendarStudySection(s);
+    const first = mergeCalendarDescription("Plano de trades no máximo 200 euros", sec);
+    expect(first.endsWith("Plano de trades no máximo 200 euros")).toBe(true);
+    const again = mergeCalendarDescription(first, sec.replace("Tema:", "Tema novo:"));
+    expect(again.split(CALENDAR_MARK_START).length).toBe(2);
+    expect(again).toContain("Tema novo:");
+    expect(again.endsWith("Plano de trades no máximo 200 euros")).toBe(true);
   });
 });

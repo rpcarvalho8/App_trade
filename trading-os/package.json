@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "study:plan": "tsx scripts/study-plan.ts",
     "db:backup": "node scripts/db-utils.js --backup",
     "db:restore": "node scripts/db-utils.js --restore",
     "brief": "node scripts/morning-brief.js",

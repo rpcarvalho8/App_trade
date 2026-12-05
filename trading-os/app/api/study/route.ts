@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initDB, db } from "@/lib/db";
-import { isISODate, studyStreak } from "@/lib/study";
+import { buildStudyPlan, isISODate, studyStreak } from "@/lib/study";
 
 /**
  * GET ?today=YYYY-MM-DD (data local do browser) → registo de hoje, sequência, últimos 14 dias
- * e a última trade fechada (para os 5 min de «rever trade anterior»).
+ * a última trade fechada (para os 5 min de «rever trade anterior») e o plano adaptativo
+ * das próximas sessões dentro do bloco de trading.
  */
 export async function GET(req: NextRequest) {
   await initDB();
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
     recent: rows.slice(0, 14),
     lastTrade: last.rows[0] ?? null,
     offPlanLast7: Number(offPlan.rows[0]?.n ?? 0),
+    plan: buildStudyPlan(doneDates, today, 5),
   });
 }
 

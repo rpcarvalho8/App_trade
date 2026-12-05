@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ASSET_CONTEXT, PRIORITY_MONTHS, STUDY_BLOCKS, STUDY_PLAN, TOPIC_LABELS, TOPIC_MONTH,
-  studyDayFor, type StudyTopic,
+  TRADING_BLOCK, studyDayFor, type StudyPlan, type StudyTopic,
 } from "@/lib/study";
 
 const C = {
@@ -29,6 +29,7 @@ type StudyState = {
   recent: { date: string; done: boolean; note: string }[];
   lastTrade: null | { id: number; date: string; pair: string; direction: string; setup: string; pnl: number; outcome: string; followed_plan: number; lesson: string };
   offPlanLast7: number;
+  plan: StudyPlan;
 };
 
 function localISO(d = new Date()): string {
@@ -89,7 +90,9 @@ export default function EstudoPage() {
     loadResources();
   };
 
-  const day = studyDayFor(selected);
+  // Hoje: o tema vem do plano adaptativo (dia falhado = tema repete); outros dias: plano-base da semana.
+  const planToday = state?.plan.next[0]?.date === today ? state.plan.next[0] : null;
+  const day = selected === todayWeekday && planToday ? planToday.day : studyDayFor(selected);
   const isToday = selected === todayWeekday;
   const done = !!state?.today.done;
   const assetCtx = day.asset === "AMBOS" ? null : ASSET_CONTEXT[day.asset];
@@ -104,7 +107,7 @@ export default function EstudoPage() {
         <div>
           <div style={{ fontSize: 9, color: C.muted, letterSpacing: 2 }}>TRADING OS</div>
           <div style={{ fontSize: 22, fontWeight: 600, color: C.accent }}>Estudo</div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>20–30 min por dia · o tema muda com o dia da semana</div>
+          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>25 min dentro do bloco de trading (seg–sex 05:30–06:00) · o plano ajusta-se ao que ficou por estudar</div>
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <div style={{ textAlign: "right" }}>
@@ -119,6 +122,50 @@ export default function EstudoPage() {
       </div>
 
       {err && <div style={{ background: "#3b1a1a", border: `1px solid ${C.red}55`, color: "#fca5a5", padding: "8px 12px", borderRadius: 6, fontSize: 12 }}>{err}</div>}
+
+      {/* Plano adaptativo dentro do bloco de trading */}
+      {state && (
+        <div style={card}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            {label(`PLANO · DENTRO DO BLOCO «${TRADING_BLOCK.title.toUpperCase()}» · SEG–SEX ${TRADING_BLOCK.start}–${TRADING_BLOCK.end}`)}
+            <span style={{ fontSize: 10, color: C.muted }}>25 min de estudo + 5 min de preparação · sem blocos novos no calendário</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 16 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 10, color: C.green, marginBottom: 4 }}>ESTUDADO (14 DIAS)</div>
+                {state.plan.studied.length === 0
+                  ? <div style={{ fontSize: 11, color: C.muted }}>Ainda nada marcado como feito.</div>
+                  : state.plan.studied.slice(0, 5).map((s) => (
+                    <div key={s.date} style={{ fontSize: 11, color: C.secondary }}>✓ {s.date.slice(8)}/{s.date.slice(5, 7)} · {s.title}</div>
+                  ))}
+              </div>
+              <div>
+                <div style={{ fontSize: 10, color: state.plan.missed.length ? C.red : C.muted, marginBottom: 4 }}>SESSÕES SEM ESTUDO</div>
+                {state.plan.missed.length === 0
+                  ? <div style={{ fontSize: 11, color: C.muted }}>Nenhuma.</div>
+                  : <div style={{ fontSize: 11, color: C.red }}>{state.plan.missed.map((m) => `${m.weekdayLabel} ${m.date.slice(8)}/${m.date.slice(5, 7)}`).join(" · ")}</div>}
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {state.plan.next.map((s, i) => (
+                <div key={s.date} style={{
+                  display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: 6,
+                  background: i === 0 ? "#0f4c3a" : C.elevated, border: `1px solid ${i === 0 ? C.accent + "88" : C.border}`,
+                }}>
+                  <span style={{ fontSize: 10, color: i === 0 ? C.accent : C.muted, width: 92 }}>
+                    {s.date === today ? "HOJE" : s.weekdayLabel.toUpperCase()} {s.date.slice(8)}/{s.date.slice(5, 7)}
+                  </span>
+                  <span style={{ fontSize: 12, color: "#e2e8f0", flex: 1 }}>{s.day.title}</span>
+                  {s.carriedOver && <span style={{ fontSize: 9, color: C.amber, border: `1px solid ${C.amber}55`, borderRadius: 8, padding: "0 6px" }}>em atraso</span>}
+                  <AssetBadge asset={s.day.asset} />
+                </div>
+              ))}
+              <div style={{ fontSize: 10, color: C.muted }}>Cada dia marcado como feito avança para o tema seguinte; um dia sem estudo repete o tema na sessão seguinte. O plano é escrito na descrição do bloco de trading no Google Calendar.</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Semana */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
@@ -141,7 +188,7 @@ export default function EstudoPage() {
       {/* Tema do dia em destaque */}
       <div style={{ ...card, borderColor: isToday ? `${C.accent}88` : C.border, padding: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
-          <span style={{ fontSize: 9, color: isToday ? C.accent : C.muted, letterSpacing: 2 }}>{isToday ? "TEMA DE HOJE" : `PLANO DE ${day.label.toUpperCase()}`}</span>
+          <span style={{ fontSize: 9, color: isToday ? C.accent : C.muted, letterSpacing: 2 }}>{isToday ? (planToday?.carriedOver ? "TEMA DE HOJE · EM ATRASO" : "TEMA DE HOJE") : `PLANO DE ${day.label.toUpperCase()}`}</span>
           <AssetBadge asset={day.asset} />
           {day.optional && <span style={{ fontSize: 10, color: C.muted }}>opcional</span>}
           {!isToday && <button className="btn-ghost" style={{ marginLeft: "auto", fontSize: 10 }} onClick={() => setSelected(todayWeekday)}>Voltar a hoje</button>}
