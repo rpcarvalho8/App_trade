@@ -4,9 +4,8 @@ import {
   createEngineState,
   runStrategyCycle,
   detectBiasH4,
-  findHtfZones,
-  findDrawLevel,
 } from "../index";
+import { findHtfZones, findDrawLevel } from "../detectors/htfZones";
 import type { Candle, EngineContext, StrategyDefinition } from "../types";
 
 const H4 = 4 * 3_600_000;

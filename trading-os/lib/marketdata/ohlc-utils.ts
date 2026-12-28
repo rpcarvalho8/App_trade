@@ -1,21 +1,6 @@
 import type { Candle } from "@/lib/strategies/types";
 import { tfToMs, floorTime } from "./candle-buffer";
 
-/**
- * Upsert de uma vela OHLC completa no buffer (substitui tick sintético).
- */
-export function upsertCandle(bars: Candle[], candle: Candle, maxBars: number): Candle[] {
-  if (!candle || !Number.isFinite(candle.time) || !Number.isFinite(candle.close)) return bars;
-  const next = bars.slice();
-  const i = next.findIndex((b) => b.time === candle.time);
-  if (i >= 0) next[i] = { ...candle };
-  else {
-    next.push({ ...candle });
-    next.sort((a, b) => a.time - b.time);
-  }
-  return next.length > maxBars ? next.slice(-maxBars) : next;
-}
-
 /** Agrega velas de TF menor para TF maior (ex.: M1 → M5). Usa OHLC reais. */
 export function aggregateCandles(source: Candle[], targetTf: string): Candle[] {
   const tfMs = tfToMs(targetTf);

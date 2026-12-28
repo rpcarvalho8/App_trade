@@ -21,7 +21,6 @@ function counter(): DayCounter {
 }
 
 export const TD_DAILY_LIMIT = 800;
-export const TD_PER_MINUTE_LIMIT = 8;
 
 export function recordTwelveDataCredit(tf = "unknown", n = 1): number {
   const c = counter();

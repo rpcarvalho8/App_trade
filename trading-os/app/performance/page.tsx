@@ -83,7 +83,7 @@ export default function PerformancePage() {
 
   return (
     <div style={{display:"flex",flexDirection:"column",gap:20}}>
-      <div><div style={{fontSize:9,color:C.muted,letterSpacing:2}}>TRADING OS</div><div style={{fontSize:22,fontWeight:600,color:C.accent}}>Performance Analytics</div></div>
+      <div><div style={{fontSize:22,fontWeight:600,color:C.accent}}>Performance Analytics</div></div>
 
       {m.smallSample && m.trades>0 && (
         <div style={{background:"#2a1f08",border:`1px solid ${C.amber}55`,color:C.amber,padding:"8px 12px",borderRadius:6,fontSize:11}}>

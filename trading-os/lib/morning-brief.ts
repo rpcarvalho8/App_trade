@@ -20,8 +20,6 @@ const ROOT = process.cwd();
 export const OUT_DIR = path.join(ROOT, "reports", "morning-brief");
 const UA = "Mozilla/5.0 (compatible; TradingOS-MorningBrief/1.0)";
 
-export const ASSETS = ["XAUUSD", "EURUSD", "GBPUSD", "BTCUSD", "ETHUSD", "SOLUSD"] as const;
-
 // ---------- helpers ----------
 async function getJSON(url: string, timeout = 20000): Promise<any> {
   const res = await fetch(url, {

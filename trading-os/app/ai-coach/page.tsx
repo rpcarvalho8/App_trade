@@ -89,7 +89,6 @@ export default function AICoachPage() {
     <div style={{ display:"flex",flexDirection:"column",gap:20 }}>
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start" }}>
         <div>
-          <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>TRADING OS</div>
           <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>AI Coach — Relatórios Semanais</div>
           <div style={{ fontSize:11,color:C.muted,marginTop:2 }}>Análise técnica + psicológica + gráficos — powered by Google Gemini · todos os domingos às 09:00</div>
         </div>

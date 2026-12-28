@@ -1036,7 +1036,3 @@ export function runStrategyCycle(
   }
   return { state: st, signal: null, evaluations };
 }
-
-export function loadStrategyDefinition(json: StrategyDefinition): StrategyDefinition {
-  return json;
-}

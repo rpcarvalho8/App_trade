@@ -27,6 +27,7 @@ export default function PrinciplesPage() {
   const [form, setForm] = useState({ title: "", body: "", category: "discipline", asset: "global" });
   const [filter, setFilter] = useState("");
   const [assetFilter, setAssetFilter] = useState("");
+  const [showLegacy, setShowLegacy] = useState(false);
   const [loadErr, setLoadErr] = useState("");
 
   const fetchAll = () => {
@@ -58,17 +59,19 @@ export default function PrinciplesPage() {
   const grouped = CATEGORIES.reduce((acc, cat) => {
     acc[cat.value] = principles.filter(p =>
       p.category === cat.value &&
+      (showLegacy || Number(p.active) !== 0) &&
       (!assetFilter || (p.asset || "global") === assetFilter) &&
       (!filter || p.title.toLowerCase().includes(filter.toLowerCase()) || p.body.toLowerCase().includes(filter.toLowerCase()))
     );
     return acc;
   }, {} as any);
 
+  const legacyCount = principles.filter(p => Number(p.active) === 0).length;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div>
-          <div style={{ fontSize: 9, color: C.muted, letterSpacing: 2 }}>TRADING OS</div>
           <div style={{ fontSize: 22, fontWeight: 600, color: C.accent }}>Princípios de Trading</div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>Regras globais vs por ativo — na sessão só valem as do ativo escolhido</div>
         </div>
@@ -137,7 +140,7 @@ export default function PrinciplesPage() {
 
       {CATEGORIES.map(cat => {
         const items = grouped[cat.value] || [];
-        if (items.length === 0 && (filter || assetFilter)) return null;
+        if (items.length === 0) return null;
         return (
           <div key={cat.value}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -146,11 +149,6 @@ export default function PrinciplesPage() {
               <span style={{ fontSize: 10, color: C.muted }}>({items.length})</span>
               <div style={{ flex: 1, height: 1, background: C.border }} />
             </div>
-            {items.length === 0 && (
-              <div style={{ color: C.muted, fontSize: 11, padding: "8px 0 16px" }}>
-                Sem princípios nesta categoria. Adiciona um acima.
-              </div>
-            )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 12, marginBottom: 16 }}>
               {items.map((p: any) => (
                 <div key={p.id} style={{
@@ -181,6 +179,12 @@ export default function PrinciplesPage() {
           </div>
         );
       })}
+
+      {legacyCount > 0 && (
+        <button onClick={() => setShowLegacy(v => !v)} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: C.muted, fontSize: 11, cursor: "pointer", textDecoration: "underline" }}>
+          {showLegacy ? "Esconder" : "Mostrar"} {legacyCount} {legacyCount === 1 ? "princípio inativo" : "princípios inativos"} (legado)
+        </button>
+      )}
     </div>
   );
 }

@@ -127,6 +127,3 @@ export function equityCurve(series: Array<{ label: string; pnl: number }>, start
   }
   return { points, startEquity: start, maxDrawdownPct: start > 0 ? maxDdPct : 0, maxDrawdownMoney: maxDdMoney };
 }
-
-/** Filtro SQL para trades fechadas (exclui RUNNING e sinais PENDING). */
-export const CLOSED_SQL = "outcome IN ('WIN','LOSS','BE')";
