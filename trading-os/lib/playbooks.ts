@@ -377,7 +377,7 @@ function operacionalPlaybook(asset: SessionAsset): AssetPlaybook {
         id: "context",
         label: "Ler o contexto: onda de Elliott e fase de Wyckoff",
         chart: "Gráficos D1 / H4",
-        do: "Em que onda está o preço (impulso 3/5, ou A-B-C de uma correcção)? Há range de Wyckoff (acumulação/distribuição)? Se estás em Fase B, não operas o rompimento.",
+        do: "Em que onda está o preço (impulso 3/5, ou A-B-C de uma correcção)? Há range de Wyckoff (acumulação/distribuição)? Se estás em Fase B, não operas o rompimento. O sinal já traz a leitura do motor (zigue-zague, flat regular/irregular, triângulo, W-X-Y; acumulação, distribuição, re-acumulação, re-distribuição e a fase): confirma-a no gráfico.",
         yesIf: "Consegues dizer a contagem principal, a alternativa e o nível que a invalida.",
         noIf: "Não há leitura clara, ou o preço está em Fase B no meio do range.",
         kind: "manual",

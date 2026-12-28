@@ -25,6 +25,7 @@ import {
   GRADE_RANK,
   type Grade,
 } from "./detectors/operacional";
+import { detectWyckoff, readCorrection } from "./detectors/patterns";
 
 const TF_MS: Record<string, number> = {
   H4: 4 * 3_600_000,
@@ -456,6 +457,12 @@ function evaluateStep(
       const h4 = closedCandles(candlesFor(ctx, "H4"), "H4", now);
       const htf = detectBiasH4(h4, true);
       if (params.requireHtfAlignment === true && htf.bias !== res.leg.direction) return fail("against_h4");
+      // Elliott: que correcção trouxe o preço ao POI (zigue-zague, flat, triângulo, W-X-Y).
+      const ell = readCorrection(m15, res.leg.direction, res.leg.endTime, num(params.elliottSwingAtr, 1));
+      const recognized = !["indefinida", "onda_a", "onda_b"].includes(ell.type);
+      // Wyckoff de contexto no H1 (range em que o POI está, se houver).
+      const h1 = closedCandles(candlesFor(ctx, "H1"), "H1", now).slice(-300);
+      const wy = detectWyckoff(h1.length >= 30 ? h1 : m15.slice(-300), { swingAtr: num(params.wyckoffSwingAtr, 1.5) });
       return {
         ok: true,
         details: {
@@ -468,8 +475,16 @@ function evaluateStep(
           zoneHigh: res.zoneHigh,
           poiZone: res.zone?.id ?? null,
           correctionLegs: res.correctionLegs,
-          abc: res.abc,
+          abc: !!res.abc || recognized,
           h4Bias: htf.bias,
+          elliott: ell.type,
+          elliottLabel: ell.label,
+          elliottJournal: ell.journalLabel,
+          elliottComplete: ell.complete,
+          elliottB: ell.bRatio != null ? Number(ell.bRatio.toFixed(2)) : null,
+          elliottC: ell.cRatio != null ? Number(ell.cRatio.toFixed(2)) : null,
+          wyckoffContext: wy.detected ? wy.label : null,
+          wyckoffContextBias: wy.detected ? wy.bias : null,
         },
         bias: res.leg.direction,
         reason: res.reason,
@@ -496,10 +511,14 @@ function evaluateStep(
       });
       if (!res.detected) return fail(res.reason, res as unknown as Record<string, unknown>);
       if (params.requireImpulsive === true && !res.impulsive) return fail("choch_not_impulsive");
+      // Esquema de Wyckoff no M1 à volta do POI (distribuição/redistribuição para vender, acumulação/reacumulação para comprar).
+      const wyWin = m1.filter((c) => c.time >= state.tapAt! - num(params.wyckoffLookbackMin, 180) * 60_000);
+      const wy = detectWyckoff(wyWin, { swingAtr: num(params.wyckoffSwingAtr, 2) });
+      const wyOk = wy.detected && wy.bias === poi.direction && (wy.phase === "C" || wy.phase === "D");
       const g = gradeSetup({
         zone: poi.zone,
         abc: poi.abc,
-        wyckoff: res.kind !== "sweep",
+        wyckoff: res.kind !== "sweep" || wyOk,
         impulsive: !!res.impulsive,
         htfAligned: poi.htfAligned,
       });
@@ -509,7 +528,15 @@ function evaluateStep(
       }
       return {
         ok: true,
-        details: { ...(res as unknown as Record<string, unknown>), grade: g.grade, gradePoints: g.points },
+        details: {
+          ...(res as unknown as Record<string, unknown>),
+          grade: g.grade,
+          gradePoints: g.points,
+          wyckoff: wy.detected ? wy.label : null,
+          wyckoffSchematic: wy.detected ? wy.schematic : null,
+          wyckoffJournalPhase: wy.detected && wyOk ? wy.journalPhase : "",
+          wyckoffJournalEvent: wy.detected && wyOk ? (wy.phaseCEvent ?? wy.journalEvent) : res.kind === "sweep" ? "" : res.kind,
+        },
         bias: poi.direction,
         reason: res.reason,
         anchor: `micro:${res.extremeTime}`,

@@ -244,7 +244,10 @@ export function operacionalSummary(steps: { type: unknown; details: Record<strin
   const parts = [`Nota ${micro.grade ?? "?"}`, String(micro.kind ?? "sweep")];
   parts.push(micro.impulsive ? "quebra em 5 ondas" : `quebra em ${micro.breakLegs ?? "?"} pernas`);
   if (poi?.poiZone) parts.push("FVG/OB no POI");
-  if (poi?.abc) parts.push("correcção ABC");
+  if (poi?.elliottLabel) parts.push(`Elliott: ${poi.elliottLabel}`);
+  else if (poi?.abc) parts.push("correcção ABC");
+  if (micro.wyckoff) parts.push(`M1: ${micro.wyckoff}`);
+  if (poi?.wyckoffContext) parts.push(`H1: ${poi.wyckoffContext}`);
   if (poi && poi.h4Bias === poi.direction) parts.push("H4 a favor");
   return parts.join(" · ");
 }

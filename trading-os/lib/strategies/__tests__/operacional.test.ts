@@ -12,6 +12,7 @@ import {
   retracement,
 } from "../detectors/operacional";
 import type { Candle, EngineSignal, EngineState } from "../types";
+import { patternFields } from "@/lib/signal-journal";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 6, 28, 0, 0); // terça-feira
@@ -169,6 +170,12 @@ describe("Operacional XAUUSD no motor", () => {
     expect(["A", "B"]).toContain(micro.grade);
     // SL além do UTAD, entrada no reteste (não na vela da quebra), TP no extremo do impulso M15.
     expect(s.audit.retest_m1.details.drawSource).toBe("impulse_extreme");
+    // Elliott: a correcção até ao POI (A 4070, B 4056, C 4080) é lida e vai para o journal.
+    const poi = s.confirmedSteps[1].details;
+    expect(String(poi.elliott)).toMatch(/zigzag|flat/);
+    const fields = patternFields(s);
+    expect(fields.elliott_wave).toBeTruthy();
+    expect(fields.htf_bias).toBe("Bearish");
   });
 
   it("antes do CHoCH não há sinal, só o POI armado", () => {

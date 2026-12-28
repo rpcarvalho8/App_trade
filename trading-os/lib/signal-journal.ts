@@ -59,6 +59,11 @@ export interface PendingTrade {
   entry_reason: string;
   notes: string;
   tags: string;
+  /** Leitura automática do Operacional (vocabulário do journal). */
+  elliott_wave?: string;
+  wyckoff_phase?: string;
+  wyckoff_event?: string;
+  htf_bias?: string;
 }
 
 const round = (n: number, d: number) => Number(n.toFixed(d));
@@ -154,7 +159,20 @@ export function buildPendingTrade(
     entry_reason: `${strategy.name}: ${steps}`,
     notes: notes.join("\n"),
     tags: `auto,signal:${signalId},strategy:${strategy.id}`,
+    ...patternFields(signal),
   };
+}
+
+/** Elliott / Wyckoff / bias lidos pelo motor, já com os nomes das listas do journal. */
+export function patternFields(signal: Pick<EngineSignal, "confirmedSteps" | "direction">): Partial<PendingTrade> {
+  const poi = signal.confirmedSteps.find((s) => s.type === "poi_premium_discount")?.details;
+  const micro = signal.confirmedSteps.find((s) => s.type === "micro_structure")?.details;
+  if (!poi && !micro) return {};
+  const out: Partial<PendingTrade> = { htf_bias: signal.direction === "long" ? "Bullish" : "Bearish" };
+  if (typeof poi?.elliottJournal === "string" && poi.elliottJournal) out.elliott_wave = poi.elliottJournal;
+  if (typeof micro?.wyckoffJournalPhase === "string" && micro.wyckoffJournalPhase) out.wyckoff_phase = micro.wyckoffJournalPhase;
+  if (typeof micro?.wyckoffJournalEvent === "string" && micro.wyckoffJournalEvent) out.wyckoff_event = micro.wyckoffJournalEvent;
+  return out;
 }
 
 export type ContraTrigger = { type: "invalidated" | "expired" | "reversal"; reason: string };
