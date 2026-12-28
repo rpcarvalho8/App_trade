@@ -10,6 +10,10 @@ const EXCHANGES = [
   { id:"fundingpips",name:"FundingPips (prop firm)",logo:"🏆",color:"#e63946",status:"manual",docs:"https://fundingpips.com",note:"As prop firms não dão API de trades. Exporta o histórico da plataforma (MT5, cTrader ou Match-Trader) e regista no Journal." },
 ];
 
+/** Contas que o Rui usa primeiro; o resto fica em "Outras exchanges". */
+const MAIN = EXCHANGES.filter(e => e.id === "kraken" || e.id === "fundingpips");
+const OTHERS = EXCHANGES.filter(e => !MAIN.includes(e));
+
 interface ExchangeConfig { exchange: string; apiKey: string; apiSecret: string; }
 
 export default function ExchangesPage() {
@@ -17,6 +21,7 @@ export default function ExchangesPage() {
   const [results, setResults] = useState<Record<string,any>>({});
   const [loading, setLoading] = useState<Record<string,boolean>>({});
   const [saved, setSaved] = useState<Record<string,boolean>>({});
+  const [showOthers, setShowOthers] = useState(false);
 
   // Load saved keys from localStorage (keys stay local, never sent to server stored)
   useEffect(()=>{
@@ -64,23 +69,18 @@ export default function ExchangesPage() {
   return (
     <div style={{ display:"flex",flexDirection:"column",gap:20 }}>
       <div>
-        <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>TRADING OS</div>
         <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>Ligações a Exchanges</div>
         <div style={{ fontSize:11,color:C.muted,marginTop:2 }}>Importa trades automaticamente — entrada, SL, TP, P&L e fees</div>
       </div>
 
       {/* Security notice */}
-      <div style={{ background:"#1a1a2e",border:"1px solid #2d4a6b",borderRadius:8,padding:14 }}>
-        <div style={{ fontSize:9,color:C.blue,letterSpacing:2,marginBottom:6 }}>🔒 SEGURANÇA</div>
-        <div style={{ fontSize:11,color:C.secondary,lineHeight:1.7 }}>
-          As API keys são guardadas <strong style={{color:"#e2e8f0"}}>apenas no teu browser</strong> (localStorage local) e nunca são enviadas para nenhum servidor externo.
-          As chamadas às APIs das exchanges são feitas pelo teu servidor local (localhost). <strong style={{color:C.amber}}>Usa sempre permissões Read Only</strong> — nunca dês permissões de trading às API keys.
-        </div>
+      <div style={{ fontSize:11,color:C.secondary,lineHeight:1.6,borderLeft:`2px solid ${C.blue}`,paddingLeft:10 }}>
+        🔒 As API keys ficam só no teu browser e as chamadas saem do teu servidor local. <strong style={{color:C.amber}}>Usa sempre permissões Read Only.</strong>
       </div>
 
       {/* Exchange cards */}
       <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(420px,1fr))",gap:16 }}>
-        {EXCHANGES.map(ex=>{
+        {(showOthers ? [...MAIN, ...OTHERS] : MAIN).map(ex=>{
           const cfg = configs[ex.id]||{key:"",secret:""};
           const result = results[ex.id];
           const isLoading = loading[ex.id];
@@ -170,28 +170,12 @@ export default function ExchangesPage() {
         })}
       </div>
 
-      {/* Info about imported trades */}
-      <div style={{ background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:16 }}>
-        <div style={{ fontSize:9,color:C.muted,letterSpacing:2,marginBottom:10 }}>ℹ️ O QUE É IMPORTADO AUTOMATICAMENTE</div>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12 }}>
-          {[
-            {icon:"📅",label:"Data do trade"},
-            {icon:"💱",label:"Par / Instrumento"},
-            {icon:"↕️",label:"Direcção (LONG/SHORT)"},
-            {icon:"🎯",label:"Preço de entrada"},
-            {icon:"💰",label:"P&L realizado"},
-            {icon:"📊",label:"Quantidade"},
-            {icon:"💸",label:"Fees/comissões"},
-            {icon:"🔖",label:"ID da ordem"},
-          ].map(({icon,label})=>(
-            <div key={label} style={{ display:"flex",alignItems:"center",gap:8,fontSize:11,color:C.secondary }}>
-              <span>{icon}</span>{label}
-            </div>
-          ))}
-        </div>
-        <div style={{ marginTop:12,fontSize:11,color:C.muted }}>
-          Após importação, os campos técnicos (Elliott, Wyckoff, chock, estado mental) ficam para preencher manualmente no Journal. O sistema deteta trades duplicados pelo ID da ordem.
-        </div>
+      <button onClick={()=>setShowOthers(v=>!v)} style={{ alignSelf:"flex-start",background:"none",border:"none",padding:0,color:C.muted,fontSize:11,cursor:"pointer",textDecoration:"underline" }}>
+        {showOthers ? "Esconder outras exchanges" : `Mostrar outras exchanges (${OTHERS.map(e=>e.name).join(", ")})`}
+      </button>
+
+      <div style={{ fontSize:11,color:C.muted,lineHeight:1.6 }}>
+        A importação traz data, par, direcção, entrada, quantidade, P&amp;L, fees e ID da ordem (duplicados são ignorados pelo ID). O resto preenches no Journal.
       </div>
     </div>
   );

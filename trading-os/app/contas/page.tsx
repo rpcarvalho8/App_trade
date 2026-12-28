@@ -37,7 +37,6 @@ export default function ContasPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1000 }}>
       <div>
-        <div style={{ fontSize: 9, color: C.muted, letterSpacing: 2 }}>CONFIGURAR</div>
         <div style={{ fontSize: 22, fontWeight: 600, color: C.accent }}>Contas e regras</div>
         <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
           Cada activo opera numa conta. Nas prop firms, as regras (perda diária, perda total, target) travam a Mesa.

@@ -110,7 +110,6 @@ export default function WeeklyJournalPage() {
       {/* Header */}
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start" }}>
         <div>
-          <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>TRADING OS</div>
           <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>Journal Semanal</div>
           <div style={{ fontSize:11,color:C.muted,marginTop:2 }}>Revisão de fim de semana — análise técnica + psicológica da semana</div>
         </div>

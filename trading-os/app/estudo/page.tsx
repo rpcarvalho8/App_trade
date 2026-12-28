@@ -51,6 +51,7 @@ export default function EstudoPage() {
   const [selected, setSelected] = useState(todayWeekday);
   const [state, setState] = useState<StudyState | null>(null);
   const [note, setNote] = useState("");
+  const [showLibrary, setShowLibrary] = useState(false);
   const [noteSaved, setNoteSaved] = useState(true);
   const [err, setErr] = useState("");
   const [resources, setResources] = useState<Resource[]>([]);
@@ -105,7 +106,6 @@ export default function EstudoPage() {
       {/* Cabeçalho */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 9, color: C.muted, letterSpacing: 2 }}>TRADING OS</div>
           <div style={{ fontSize: 22, fontWeight: 600, color: C.accent }}>Estudo</div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>25 min dentro do bloco de trading (seg–sex 05:30–06:00) · o plano ajusta-se ao que ficou por estudar</div>
         </div>
@@ -295,11 +295,15 @@ export default function EstudoPage() {
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 600, color: C.accent }}>Biblioteca</div>
-            <div style={{ fontSize: 11, color: C.muted }}>Livros, vídeos e canais por tema. As sugestões foram confirmadas na web; sem link confirmado aparece só o nome e o autor.</div>
+            <button onClick={() => setShowLibrary((v) => !v)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 16, fontWeight: 600, color: C.accent }}>
+              {showLibrary ? "▾" : "▸"} Biblioteca
+            </button>
+            <div style={{ fontSize: 11, color: C.muted }}>Livros, vídeos e canais por tema. Fica fechada para o foco ficar no tema de hoje.</div>
           </div>
-          <button className="btn-primary" onClick={() => setShowForm((f) => !f)}>{showForm ? "✕ Fechar" : "+ Adicionar recurso"}</button>
+          {showLibrary && <button className="btn-primary" onClick={() => setShowForm((f) => !f)}>{showForm ? "✕ Fechar" : "+ Adicionar recurso"}</button>}
         </div>
+
+        {showLibrary && (<>
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {([""] as (StudyTopic | "")[]).concat(TOPIC_ORDER).map((t) => (
@@ -368,6 +372,7 @@ export default function EstudoPage() {
             </div>
           );
         })}
+        </>)}
       </div>
 
       <div style={{ fontSize: 10, color: C.muted }}>Plano completo: {STUDY_PLAN.length} dias · Seg/Qua/Sex com exemplos em XAUUSD, Ter/Qui/Sáb em SOL.</div>

@@ -187,7 +187,6 @@ export default function SignalsPage() {
     <div className="flex max-w-6xl flex-col gap-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[10px] tracking-[0.2em] text-slate-500">TRADING OS</div>
           <h1 className="text-2xl font-semibold text-[#4af0c4]">Motor de Sinais</h1>
           <div className="mt-1 text-xs text-slate-400">
             Só alertas, execução manual. Cada sinal cria uma linha pendente no journal.{" "}

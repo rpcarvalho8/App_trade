@@ -514,7 +514,6 @@ function JournalInner() {
       {/* Header */}
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
         <div>
-          <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>TRADING OS</div>
           <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>Journal de Trades</div>
         </div>
         <div style={{ display:"flex",gap:8 }}>

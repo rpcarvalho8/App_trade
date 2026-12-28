@@ -50,7 +50,6 @@ export default function OverviewPage() {
     <div style={{display:"flex",flexDirection:"column",gap:20}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
         <div>
-          <div style={{fontSize:9,color:C.muted,letterSpacing:2}}>TRADING OS</div>
           <div style={{fontSize:22,fontWeight:600,color:C.accent}}>Overview</div>
           <div style={{fontSize:11,color:C.muted,marginTop:2}}>{new Date().toLocaleDateString("pt-PT",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</div>
         </div>
