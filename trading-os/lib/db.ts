@@ -431,7 +431,7 @@ export async function setSetting(key: string, value: string): Promise<void> {
  */
 export const SETUP_ENGINE_LINKS: Record<string, string[]> = {
   "XAUUSD — London Structure": ["xauusd-london-structure"],
-  "SMC 3-Step Scalping": ["solusd-smc-3step"],
+  "SMC 3-Step Scalping": ["xauusd-operacional", "solusd-operacional", "solusd-smc-3step"],
   "HTF Imbalance Rotation": ["xauusd-htf-rotation", "solusd-htf-rotation"],
   "Liquidity Sweep": ["xauusd-london-structure", "solusd-smc-3step"],
 };

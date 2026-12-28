@@ -1,0 +1,102 @@
+{
+  "id": "xauusd-operacional",
+  "symbol": "XAUUSD",
+  "name": "Operacional (POI M15 → CHoCH M1)",
+  "category": "Wyckoff+Elliott+SMC",
+  "description": "O teu método: M15 corrige para 0,5–0,79 do último impulso (POI). No M1, varrimento de liquidez (UTAD/Spring) e CHoCH do último fundo/topo válido. Entrada no reteste da FVG M1, SL além do extremo, TP na liquidez M15 (≥3R). Nota A/B/C pelas confluências: FVG/OB no POI, correcção ABC, micro-range Wyckoff, quebra em 5 ondas, H4 a favor.",
+  "timeframes": {
+    "bias": "M15",
+    "trigger": "M15",
+    "entry": "M1"
+  },
+  "session": {
+    "newsBlackoutMinutes": 30,
+    "maxCandlesAfterSweep": 360
+  },
+  "sequence": [
+    {
+      "step": 1,
+      "type": "calendar_clean",
+      "params": {
+        "blackoutMin": 30
+      }
+    },
+    {
+      "step": 2,
+      "type": "poi_premium_discount",
+      "params": {
+        "fibMin": 0.5,
+        "fibMax": 0.79,
+        "minLegAtr": 2,
+        "zoneTimeframes": [
+          "M15",
+          "H1"
+        ]
+      }
+    },
+    {
+      "step": 3,
+      "type": "micro_structure",
+      "params": {
+        "timeframe": "M1",
+        "rangeBars": 20,
+        "rangeMaxAtr": 2.5,
+        "breakBodyAtr": 0.3,
+        "minGrade": "B"
+      }
+    },
+    {
+      "step": 4,
+      "type": "fvg_retest",
+      "params": {
+        "timeframe": "M1",
+        "fibMin": 0.5,
+        "fibMax": 0.79,
+        "maxRetestBars": 30,
+        "slBufferAtr": 0.1,
+        "rrCap": 8,
+        "fallbackRR": 3,
+        "drawTimeframes": [
+          "M15",
+          "H1"
+        ]
+      }
+    }
+  ],
+  "confluences": [
+    "no_news_30min",
+    "poi_m15_premium_discount",
+    "micro_choch_m1",
+    "retest_m1",
+    "rr_min_3"
+  ],
+  "invalidation": [
+    "poi_invalidated",
+    "micro_failed",
+    "no_retest",
+    "rr_below_3",
+    "news_30min",
+    "maxCandlesAfterSweep_exceeded"
+  ],
+  "risk": {
+    "normalPct": 0.5,
+    "reducedPct": 0.25,
+    "slLogic": "beyond_utad_spring_extreme_plus_0.1_atr_m15",
+    "tpLogic": "m15_liquidity_impulse_extreme_pdh_pdl_min_3R_cap_8R",
+    "rrMin": 3.0,
+    "minStopPct": 0.04,
+    "maxStopPct": 0.5
+  },
+  "kill": {
+    "consecutiveLosses": 2,
+    "pauseMinutes": 60,
+    "maxTradesPerDay": 2,
+    "maxDailyDrawdownPct": 1.5,
+    "blockIf": {
+      "mentalNote": "D"
+    }
+  },
+  "alerts": {
+    "armOnStep": "poi_premium_discount"
+  }
+}

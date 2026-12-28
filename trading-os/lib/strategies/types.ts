@@ -192,6 +192,16 @@ export interface EngineState {
   /** Zona HTF tocada (estratégia de rotação). */
   zone?: import("./detectors/htfZones").HtfZone;
   tapAt?: number;
+  /** POI M15 (Operacional): impulso e zona 0,5–0,79 onde o preço chegou. */
+  poi?: {
+    direction: "bullish" | "bearish";
+    origin: number;
+    end: number;
+    endTime: number;
+    zone: boolean;
+    abc: boolean;
+    htfAligned: boolean;
+  };
   /** Gatilhos (sweep/zona) já usados — não voltam a gerar setup. */
   usedAnchors?: string[];
   /** Gatilhos do setup em curso; passam a usados quando o setup termina. */

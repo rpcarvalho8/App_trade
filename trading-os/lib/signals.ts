@@ -73,14 +73,15 @@ function mkAlert(signal: EngineSignal, signalId: number, tradeId: number | null,
   const setupName = STRATEGY_SETUP_NAME[signal.strategyId] || STRATEGIES[signal.strategyId]?.name || signal.strategyId;
   const entry = signal.entry != null ? signal.entry.toFixed(signal.symbol === "XAUUSD" ? 2 : 3) : "—";
   const rr = signal.rr.toFixed(2);
+  const op = operacionalSummary(signal.confirmedSteps);
   return {
     id: `signal-${signalId}-${signal.emittedAt}`,
     ts: signal.emittedAt,
     type: "signal",
     level: "critical",
     asset: signal.symbol,
-    title: `${signal.symbol} · ${dir} · ${setupName}`,
-    message: `${executable === 0 ? "NÃO EXECUTÁVEL (stop acima do máximo para o capital) | " : ""}PE ${entry} | SL ${sl} | TP ${tp} | R:R ${rr} (mín ${signal.rrMin}) | ${stepsSummary}`,
+    title: `${signal.symbol} · ${dir} · ${setupName}${op ? ` · ${op.split(" · ")[0]}` : ""}`,
+    message: `${op ? `${op} | ` : ""}${executable === 0 ? "NÃO EXECUTÁVEL (stop acima do máximo para o capital) | " : ""}PE ${entry} | SL ${sl} | TP ${tp} | R:R ${rr} (mín ${signal.rrMin}) | ${stepsSummary}`,
     meta: {
       signalId,
       tradeId,
@@ -230,7 +231,23 @@ const STEP_TEXT: Record<string, string> = {
   fvg_golden_ratio: "FVG na zona 0,618–0,786",
   htf_zone_tap: "toque numa zona H4/H1",
   ltf_mss: "MSS no M5 dentro da zona",
+  poi_premium_discount: "POI M15 (0,5–0,79 do impulso)",
+  micro_structure: "UTAD/Spring + CHoCH M1",
+  fvg_retest: "reteste da FVG M1",
 };
+
+/** Nota e leitura do Operacional (vem do passo micro_structure): "Nota A · UTAD · quebra em 5 ondas". */
+export function operacionalSummary(steps: { type: unknown; details: Record<string, unknown> }[]): string | null {
+  const micro = steps.find((s) => s.type === "micro_structure")?.details;
+  const poi = steps.find((s) => s.type === "poi_premium_discount")?.details;
+  if (!micro) return null;
+  const parts = [`Nota ${micro.grade ?? "?"}`, String(micro.kind ?? "sweep")];
+  parts.push(micro.impulsive ? "quebra em 5 ondas" : `quebra em ${micro.breakLegs ?? "?"} pernas`);
+  if (poi?.poiZone) parts.push("FVG/OB no POI");
+  if (poi?.abc) parts.push("correcção ABC");
+  if (poi && poi.h4Bias === poi.direction) parts.push("H4 a favor");
+  return parts.join(" · ");
+}
 
 /**
  * Alerta "setup armado": parte da sequência confirmou, falta a entrada.
@@ -242,6 +259,10 @@ export async function emitSetupAlert(strategy: StrategyDefinition, st: EngineSta
   const d = strategy.symbol === "XAUUSD" ? 2 : 3;
   const dir = st.bias === "bullish" ? "LONG ▲" : st.bias === "bearish" ? "SHORT ▼" : "";
   let what = `${st.confirmed.map((c) => STEP_TEXT[String(c.type)] || c.type).join(" + ")} confirmados`;
+  if (st.poi) {
+    const p = st.poi;
+    what = `Preço no POI M15 (${p.direction === "bearish" ? "premium, para vender" : "desconto, para comprar"}) · invalida além de ${p.origin.toFixed(d)} · olha o M1: UTAD/Spring + CHoCH`;
+  }
   if (st.zone) {
     const z = st.zone;
     what = `Preço numa ${z.kind === "fvg" ? "FVG" : "OB"} ${z.tf} ${z.direction === "bullish" ? "de compra" : "de venda"} ${z.low.toFixed(d)}–${z.high.toFixed(d)}`;

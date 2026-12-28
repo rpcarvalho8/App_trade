@@ -8,6 +8,8 @@ import type { EngineSignal, StrategyDefinition } from "@/lib/strategies/types";
 
 /** Nome do setup no catálogo (/setups) para cada estratégia do motor. */
 export const STRATEGY_SETUP_NAME: Record<string, string> = {
+  "xauusd-operacional": "SMC 3-Step Scalping",
+  "solusd-operacional": "SMC 3-Step Scalping",
   "xauusd-london-structure": "XAUUSD — London Structure",
   "solusd-smc-3step": "SMC 3-Step Scalping",
   "xauusd-htf-rotation": "HTF Imbalance Rotation",
@@ -16,6 +18,15 @@ export const STRATEGY_SETUP_NAME: Record<string, string> = {
 
 /** Velas do TF de entrada durante as quais o sinal continua válido. */
 export const SIGNAL_VALIDITY_CANDLES = 3;
+
+/**
+ * Validade do sinal. O Operacional entra no M1 com SL além do UTAD/Spring: o sinal vale até a
+ * estrutura falhar (contra-trigger no SL), não 3 minutos — fica com 15 min para dar tempo à Mesa.
+ */
+export function signalValidityMs(strategy: Pick<StrategyDefinition, "id" | "timeframes">): number {
+  const base = SIGNAL_VALIDITY_CANDLES * tfMs(strategy.timeframes.entry);
+  return strategy.id.endsWith("-operacional") ? Math.max(base, 15 * 60_000) : base;
+}
 
 export interface AccountForSizing {
   /** Capital na moeda da conta; 0/null = desconhecido. */
@@ -110,7 +121,7 @@ export function buildPendingTrade(
 
   const steps = signal.confirmedSteps.map((s) => `${s.step}:${s.type}`).join(" → ");
   const setupName = STRATEGY_SETUP_NAME[strategy.id] || strategy.name;
-  const expiresAt = new Date(signal.emittedAt + SIGNAL_VALIDITY_CANDLES * tfMs(strategy.timeframes.entry)).toISOString();
+  const expiresAt = new Date(signal.emittedAt + signalValidityMs(strategy)).toISOString();
 
   const notes: string[] = [
     `[AUTO] Sinal #${signalId} do motor (${strategy.id}). Valida os números antes de pôr a ordem.`,

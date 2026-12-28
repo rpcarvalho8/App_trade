@@ -36,6 +36,8 @@ function ImgModal({ src, label, onClose }: { src: string; label: string; onClose
 }
 
 const ENGINE_LABELS: Record<string, string> = {
+  "xauusd-operacional": "XAUUSD · Operacional",
+  "solusd-operacional": "SOLUSD · Operacional",
   "xauusd-london-structure": "XAUUSD · London Structure",
   "solusd-smc-3step": "SOLUSD · SMC 3-Step",
   "xauusd-htf-rotation": "XAUUSD · HTF Rotation",

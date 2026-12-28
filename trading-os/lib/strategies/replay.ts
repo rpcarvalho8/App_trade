@@ -35,6 +35,8 @@ export interface ReplayInput {
   M5: Candle[];
   M15: Candle[];
   H4: Candle[];
+  /** M1 da cache (o ouro só pede M1 com o Operacional armado). Sem M1, o Operacional fica à espera no passo micro. */
+  M1?: Candle[];
 }
 
 const M5_MS = 5 * 60_000;
@@ -94,6 +96,7 @@ export function replayStrategies(
       H4: upTo(data.H4, seen),
       H1: aggregateCandles(m15, "H1"),
     };
+    if (data.M1?.length) candlesByTf.M1 = upTo(data.M1, seen);
     const price = candlesByTf.M5[candlesByTf.M5.length - 1]?.close;
     if (price == null) continue;
 

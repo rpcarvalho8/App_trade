@@ -16,6 +16,15 @@ import { chochVolume } from "./detectors/chochVolume";
 import { fvgGoldenRatio } from "./detectors/fvgGoldenRatio";
 import { atr, findDrawLevel, findHtfZones, findTappedZone, swingPivots, type HtfZone } from "./detectors/htfZones";
 import { validateLevels } from "@/lib/risk";
+import {
+  findMicroStructure,
+  findPoi,
+  findRetest,
+  gradeSetup,
+  previousDayLevels,
+  GRADE_RANK,
+  type Grade,
+} from "./detectors/operacional";
 
 const TF_MS: Record<string, number> = {
   H4: 4 * 3_600_000,
@@ -159,6 +168,9 @@ export function confluenceKeysForStep(step: SequenceStep, strategy: StrategyDefi
     ltf_mss: keys.filter((k) => k.includes("ltf_mss")),
     choch_volume: keys.filter((k) => k.includes("choch")),
     fvg_golden_ratio: keys.filter((k) => k.includes("fvg") || k.includes("618")),
+    poi_premium_discount: keys.filter((k) => k.startsWith("poi")),
+    micro_structure: keys.filter((k) => k.startsWith("micro")),
+    fvg_retest: keys.filter((k) => k.startsWith("retest")),
   };
   return mapping[type] || [];
 }
@@ -427,6 +439,136 @@ function evaluateStep(
         reason: found.res.details.reason,
       };
     }
+    case "poi_premium_discount": {
+      // Operacional, passo 1: preço a 0,5–0,79 do último impulso M15 (premium para vender, desconto para comprar).
+      if (ctx.price == null) return fail("no_price");
+      const m15 = closedCandles(candlesFor(ctx, "M15"), "M15", now);
+      const zoneTfs = Array.isArray(params.zoneTimeframes) ? (params.zoneTimeframes as string[]) : ["M15", "H1"];
+      const res = findPoi(m15, ctx.price, {
+        fibMin: num(params.fibMin, 0.5),
+        fibMax: num(params.fibMax, 0.79),
+        minLegAtr: num(params.minLegAtr, 2),
+        zoneCandles: zoneTfs.map((ztf) => ({ tf: normalizeTf(ztf), candles: closedCandles(candlesFor(ctx, ztf), ztf, now) })),
+      });
+      if (!res.detected || !res.leg) return fail(res.reason, { retrace: res.retrace ?? null });
+      const anchor = `poi:${res.leg.direction}:${res.leg.endTime}`;
+      if (used.has(anchor)) return fail("poi_already_used");
+      const h4 = closedCandles(candlesFor(ctx, "H4"), "H4", now);
+      const htf = detectBiasH4(h4, true);
+      if (params.requireHtfAlignment === true && htf.bias !== res.leg.direction) return fail("against_h4");
+      return {
+        ok: true,
+        details: {
+          direction: res.leg.direction,
+          origin: res.leg.origin,
+          end: res.leg.end,
+          endTime: res.leg.endTime,
+          retrace: Number(res.retrace!.toFixed(3)),
+          zoneLow: res.zoneLow,
+          zoneHigh: res.zoneHigh,
+          poiZone: res.zone?.id ?? null,
+          correctionLegs: res.correctionLegs,
+          abc: res.abc,
+          h4Bias: htf.bias,
+        },
+        bias: res.leg.direction,
+        reason: res.reason,
+        anchor,
+        anchorAt: now,
+      };
+    }
+    case "micro_structure": {
+      // Operacional, passo 2: no M1, varrimento de liquidez (UTAD/Spring/sweep) e CHoCH do último fundo/topo válido.
+      const poi = state.poi;
+      if (!poi || state.tapAt == null) return fail("no_poi");
+      const mtf = tf || "M1";
+      const m1 = closedCandles(candlesFor(ctx, mtf), mtf, now);
+      const atrM15 = atr(closedCandles(candlesFor(ctx, "M15"), "M15", now), 14);
+      const exclude = new Set(
+        [...used].filter((u) => u.startsWith("micro:")).map((u) => Number(u.slice(6)))
+      );
+      const res = findMicroStructure(m1, poi.direction, state.tapAt - tfMs("M15"), {
+        rangeBars: num(params.rangeBars, 20),
+        rangeMaxAtr: num(params.rangeMaxAtr, 2.5),
+        atrM15,
+        breakBodyAtr: num(params.breakBodyAtr, 0.3),
+        exclude,
+      });
+      if (!res.detected) return fail(res.reason, res as unknown as Record<string, unknown>);
+      if (params.requireImpulsive === true && !res.impulsive) return fail("choch_not_impulsive");
+      const g = gradeSetup({
+        zone: poi.zone,
+        abc: poi.abc,
+        wyckoff: res.kind !== "sweep",
+        impulsive: !!res.impulsive,
+        htfAligned: poi.htfAligned,
+      });
+      const minGrade = (typeof params.minGrade === "string" ? params.minGrade : "C") as Grade;
+      if (GRADE_RANK[g.grade] < (GRADE_RANK[minGrade] ?? 1)) {
+        return fail("grade_below_min", { ...(res as unknown as Record<string, unknown>), grade: g.grade });
+      }
+      return {
+        ok: true,
+        details: { ...(res as unknown as Record<string, unknown>), grade: g.grade, gradePoints: g.points },
+        bias: poi.direction,
+        reason: res.reason,
+        anchor: `micro:${res.extremeTime}`,
+        anchorAt: res.chochTime,
+      };
+    }
+    case "fvg_retest": {
+      // Operacional, passo 3: reteste da FVG M1 da quebra (ou 0,5–0,79 da perna). SL além do extremo.
+      const poi = state.poi;
+      const micro = [...state.confirmed].reverse().find((c) => c.type === "micro_structure")?.details;
+      if (!poi || !micro) return fail("no_micro");
+      if (ctx.price == null) return fail("no_price");
+      const mtf = tf || "M1";
+      const m1 = closedCandles(candlesFor(ctx, mtf), mtf, now);
+      const res = findRetest(m1, poi.direction, Number(micro.extremeTime), Number(micro.chochTime), ctx.price, {
+        fibMin: num(params.fibMin, 0.5),
+        fibMax: num(params.fibMax, 0.79),
+      });
+      if (!res.detected) return fail(res.reason, res as unknown as Record<string, unknown>);
+      const direction = poi.direction === "bullish" ? "long" : "short";
+      const entry = ctx.price;
+      const m15 = closedCandles(candlesFor(ctx, "M15"), "M15", now);
+      const buf = num(params.slBufferAtr, 0.1) * atr(m15, 14);
+      const extreme = Number(micro.extreme);
+      const stopLoss = direction === "long" ? extreme - buf : extreme + buf;
+      const risk = Math.abs(entry - stopLoss);
+      const rrMin = strategy.risk.rrMin;
+      // TP: liquidez M15 — extremo do impulso, PDH/PDL, zonas e swings M15/H1 — a ≥ rrMin.
+      const sign = direction === "long" ? 1 : -1;
+      const cands: { level: number; source: string }[] = [{ level: poi.end, source: "impulse_extreme" }];
+      const pd = previousDayLevels(m15, now);
+      if (pd) cands.push(direction === "long" ? { level: pd.pdh, source: "PDH" } : { level: pd.pdl, source: "PDL" });
+      const drawTfs = Array.isArray(params.drawTimeframes) ? (params.drawTimeframes as string[]) : ["M15", "H1"];
+      const zones = drawTfs.flatMap((ztf) =>
+        findHtfZones(closedCandles(candlesFor(ctx, ztf), ztf, now), normalizeTf(ztf), { maxAgeBars: 120 })
+      );
+      const draw = findDrawLevel(direction, entry, zones, m15.slice(-120), risk * rrMin);
+      if (draw) cands.push(draw);
+      const far = cands
+        .filter((c) => (c.level - entry) * sign >= risk * rrMin)
+        .sort((x, y) => Math.abs(x.level - entry) - Math.abs(y.level - entry));
+      let takeProfit = far.length ? far[0].level : entry + sign * risk * num(params.fallbackRR, rrMin);
+      const cap = num(params.rrCap, 8);
+      if (risk > 0 && Math.abs(takeProfit - entry) / risk > cap) takeProfit = entry + sign * risk * cap;
+      return {
+        ok: true,
+        details: {
+          ...(res as unknown as Record<string, unknown>),
+          stopLoss,
+          takeProfit,
+          drawSource: far[0]?.source ?? "fallback_rr",
+          grade: micro.grade,
+          wyckoff: micro.kind,
+          impulsive: micro.impulsive,
+        },
+        bias: poi.direction,
+        reason: res.reason,
+      };
+    }
     default:
       return { ok: false, details: {}, reason: `unknown_step_type:${step.type}` };
   }
@@ -444,6 +586,13 @@ function checkTimeouts(
     const z = state.zone;
     const m15 = closedCandles(candlesFor(ctx, "M15"), "M15", now).filter((c) => c.time >= state.tapAt! - tfMs("M15"));
     if (m15.some((c) => (z.direction === "bullish" ? c.close < z.low : c.close > z.high))) return "zone_broken";
+  }
+
+  // POI partido: uma M15 fechou para lá da origem do impulso (retração > 100%).
+  if (state.poi && state.tapAt != null) {
+    const p = state.poi;
+    const m15 = closedCandles(candlesFor(ctx, "M15"), "M15", now).filter((c) => c.time >= state.tapAt! - tfMs("M15"));
+    if (m15.some((c) => (p.direction === "bearish" ? c.close > p.origin : c.close < p.origin))) return "poi_invalidated";
   }
 
   const anchorAt = state.sweepConfirmedAt ?? state.tapAt;
@@ -681,6 +830,49 @@ function buildSignal(
   return { signal };
 }
 
+/**
+ * Operacional: à espera do reteste, a estrutura micro pode falhar (fecho para lá do extremo do
+ * UTAD/Spring) ou o reteste não chegar. O POI continua válido: volta-se ao passo micro_structure
+ * e esse extremo fica gasto (o próximo setup precisa de um extremo novo).
+ */
+function microRollback(
+  strategy: StrategyDefinition,
+  state: EngineState,
+  ctx: EngineContext,
+  next: SequenceStep,
+  steps: SequenceStep[]
+): EngineEvaluation | null {
+  if (next.type !== "fvg_retest") return null;
+  const mi = state.confirmed.findIndex((c) => c.type === "micro_structure");
+  if (mi < 0) return null;
+  const micro = state.confirmed[mi].details;
+  const now = ctx.now ?? Date.now();
+  const mtf = typeof next.params?.timeframe === "string" ? next.params.timeframe : "M1";
+  const after = closedCandles(candlesFor(ctx, mtf), mtf, now).filter((c) => c.time > Number(micro.chochTime));
+  const ext = Number(micro.extreme);
+  const bearish = state.poi?.direction === "bearish";
+  let reason: string | null = null;
+  if (after.some((c) => (bearish ? c.close > ext : c.close < ext))) reason = "micro_failed";
+  else if (after.length > num(next.params?.maxRetestBars, 30)) reason = "no_retest";
+  if (!reason) return null;
+  const anchor = `micro:${micro.extremeTime}`;
+  const microStepIndex = steps.findIndex((st) => st.type === "micro_structure");
+  return {
+    state: {
+      ...state,
+      currentStepIndex: microStepIndex,
+      confirmed: state.confirmed.slice(0, mi),
+      usedAnchors: [...(state.usedAnchors || []), anchor].slice(-50),
+      pendingAnchors: (state.pendingAnchors || []).filter((a) => a !== anchor),
+      lastInvalidation: reason,
+    },
+    signal: null,
+    progressed: false,
+    invalidated: false,
+    reason,
+  };
+}
+
 export function createEngineState(strategyId: string): EngineState {
   return {
     strategyId,
@@ -717,6 +909,9 @@ export function evaluateStrategy(
     };
   }
 
+  const rolled = microRollback(strategy, state, ctx, next, steps);
+  if (rolled) return rolled;
+
   const result = evaluateStep(next, strategy, state, ctx);
   if (!result.ok) {
     return { state, signal: null, progressed: false, invalidated: false, reason: result.reason };
@@ -752,6 +947,19 @@ export function evaluateStrategy(
   if (next.type === "htf_zone_tap" && result.zone) {
     newState.zone = result.zone;
     newState.tapAt = now;
+  }
+  if (next.type === "poi_premium_discount") {
+    const d = result.details;
+    newState.tapAt = now;
+    newState.poi = {
+      direction: d.direction as "bullish" | "bearish",
+      origin: Number(d.origin),
+      end: Number(d.end),
+      endTime: Number(d.endTime),
+      zone: d.poiZone != null,
+      abc: !!d.abc,
+      htfAligned: d.h4Bias === d.direction,
+    };
   }
   if (result.bias && result.bias !== "neutral" && next.type === "bias_h4") {
     newState.bias = result.bias;
