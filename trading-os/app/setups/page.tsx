@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import Link from "next/link";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",purple:"#c084fc",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
@@ -61,23 +61,59 @@ function EngineBadge({ raw }: { raw: unknown }) {
   );
 }
 
-function StepBadge({ n }: { n: number }) {
-  const cols = ["#4af0c4","#c084fc","#60a5fa","#fbbf24","#4ade80"];
-  const col = cols[(n-1) % cols.length];
+type Setup = {
+  id: number; name: string; category?: string; description?: string; steps?: string;
+  timeframes?: string; markets?: string; confluence?: string; invalidation?: string;
+  image_refs?: string; engine_strategies?: string;
+};
+type Perf = { setup: string; total: number; wins: number; pnl: number; avg_rr: number };
+type SetupForm = Required<Omit<Setup, "id" | "engine_strategies">>;
+const EMPTY_FORM: SetupForm = { name:"",category:"Custom",description:"",steps:"",timeframes:"",markets:"",confluence:"",invalidation:"",image_refs:"[]" };
+
+const TF_RE = /\b(M1|M2|M3|M5|M15|M30|H1|H4|D1|W1|W|1m|5m|15m)\b/g;
+
+/** Realça os timeframes (M1, H4, D1…) dentro do texto do passo. */
+function WithTF({ text }: { text: string }) {
+  const parts = text.split(TF_RE);
   return (
-    <div style={{ width:24,height:24,borderRadius:"50%",background:col+"22",border:`1px solid ${col}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,color:col,fontWeight:700,flexShrink:0 }}>{n}</div>
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1
+          ? <span key={i} style={{ fontSize:"0.9em",padding:"0 5px",margin:"0 1px",borderRadius:3,background:"#1e293b",color:"#7dd3fc",fontWeight:600 }}>{part}</span>
+          : <span key={i}>{part}</span>
+      )}
+    </>
   );
 }
 
+/** "Título: detalhe" → { title, detail }. Sem ":" fica tudo no título. */
+function splitStep(raw: string): { title: string; detail: string } {
+  const clean = raw.replace(/^\d+[.)]\s*/, "").trim();
+  const i = clean.indexOf(":");
+  if (i > 0 && i < 110) return { title: clean.slice(0, i).trim(), detail: clean.slice(i + 1).trim() };
+  return { title: clean, detail: "" };
+}
+
+/** "a | b | c" ou "a + b + c" → lista. */
+function splitList(raw: string, sep: RegExp): string[] {
+  return String(raw || "").split(sep).map(x => x.trim()).filter(Boolean);
+}
+
+const imgSrc = (ref: string) => ref.startsWith("smc_") ? `/smc/${ref}.png` : `/methodology/${ref}.png`;
+
+const label9: CSSProperties = { fontSize:9,color:C.muted,letterSpacing:1.8,textTransform:"uppercase" };
+
 export default function SetupsPage() {
-  const [setups, setSetups] = useState<any[]>([]);
-  const [perfMap, setPerfMap] = useState<any>({});
-  const [selected, setSelected] = useState<any>(null);
-  const [editing, setEditing] = useState<any>(null);
+  const [setups, setSetups] = useState<Setup[]>([]);
+  const [perfMap, setPerfMap] = useState<Record<string, Perf>>({});
+  const [selectedId, setSelectedId] = useState<number|null>(null);
+  const [editing, setEditing] = useState<Setup|null>(null);
   const [showForm, setShowForm] = useState(false);
   const [modal, setModal] = useState<{src:string;label:string}|null>(null);
-  const [form, setForm] = useState<any>({ name:"",category:"Custom",description:"",steps:"",timeframes:"",markets:"",confluence:"",invalidation:"",image_refs:"[]" });
-  const [activeTab, setActiveTab] = useState<"main"|"ict"|"all">("main");
+  const [form, setForm] = useState<SetupForm>(EMPTY_FORM);
+  const [showRefs, setShowRefs] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [done, setDone] = useState<Record<number, boolean>>({});
 
   const [loadErr, setLoadErr] = useState("");
 
@@ -87,15 +123,15 @@ export default function SetupsPage() {
       fetch("/api/stats").then(r=>{ if(!r.ok) throw new Error("stats "+r.status); return r.json(); }),
     ]).then(([setupsData, s])=>{
       setSetups(setupsData);
-      const m: any={};
-      (s.bySetup||[]).forEach((x:any)=>{m[x.setup]=x;});
+      const m: Record<string, Perf> = {};
+      ((s.bySetup||[]) as Perf[]).forEach(x=>{m[x.setup]=x;});
       setPerfMap(m);
       setLoadErr("");
     }).catch(e=>setLoadErr(String(e?.message||e)));
   };
   useEffect(()=>{load();},[]);
 
-  const set = (k:string) => (e:any) => setForm((f:any)=>({...f,[k]:e.target.value}));
+  const set = (k: keyof SetupForm) => (e: { target: { value: string } }) => setForm(f=>({...f,[k]:e.target.value}));
 
   const save = async () => {
     if (!form.name) return;
@@ -104,35 +140,52 @@ export default function SetupsPage() {
       method, headers:{"Content-Type":"application/json"},
       body: JSON.stringify(editing?{...form,id:editing.id}:form),
     });
-    setForm({name:"",category:"Custom",description:"",steps:"",timeframes:"",markets:"",confluence:"",invalidation:"",image_refs:"[]"});
+    setForm(EMPTY_FORM);
     setShowForm(false); setEditing(null); load();
   };
 
-  const startEdit = (s:any) => {
+  const startEdit = (s: Setup) => {
     setForm({name:s.name,category:s.category||"Custom",description:s.description||"",steps:typeof s.steps==="string"?s.steps:"",timeframes:s.timeframes||"",markets:s.markets||"",confluence:s.confluence||"",invalidation:s.invalidation||"",image_refs:s.image_refs||"[]"});
-    setEditing(s); setShowForm(true); setSelected(null);
+    setEditing(s); setShowForm(true);
   };
 
-  const parseSteps = (raw: any): string[] => {
+  const parseSteps = (raw: unknown): string[] => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
-    try { const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return String(raw).split("\n").filter(Boolean); }
+    try { const p = JSON.parse(String(raw)); return Array.isArray(p) ? p : []; } catch { return String(raw).split("\n").filter(Boolean); }
   };
 
-  const parseImgRefs = (raw: any): string[] => {
+  const parseImgRefs = (raw: unknown): string[] => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
-    try { const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; }
+    try { const p = JSON.parse(String(raw)); return Array.isArray(p) ? p : []; } catch { return []; }
   };
 
-  const mainSetups = setups.filter(s => ["Wyckoff+Elliott","Elliott+Wyckoff"].includes(s.category));
-  const ictSetups = setups.filter(s => ["ICT","SMC"].includes(s.category));
-  const allOther = setups.filter(s => !["Wyckoff+Elliott","Elliott+Wyckoff","ICT","SMC"].includes(s.category));
+  const engineIds = (s: Setup): string[] => {
+    try { const ids = JSON.parse(String(s.engine_strategies || "[]")); return Array.isArray(ids) ? ids : []; } catch { return []; }
+  };
 
-  const displaySetups = activeTab === "main" ? mainSetups : activeTab === "ict" ? ictSetups : setups;
+  // Grupos: o que corre no motor primeiro, depois o método W/E, depois a biblioteca.
+  const inEngine = setups.filter(s => engineIds(s).length > 0).sort((a, b) => engineIds(b).length - engineIds(a).length);
+  const method = setups.filter(s => engineIds(s).length === 0 && ["Wyckoff+Elliott","Elliott+Wyckoff"].includes(s.category||""));
+  const library = setups.filter(s => !inEngine.includes(s) && !method.includes(s));
+  const groups: [string, Setup[]][] = [["No motor", inEngine], ["Método W/E", method], ["Biblioteca", library]];
+
+  const selected = setups.find(s => s.id === selectedId) || inEngine[0] || method[0] || setups[0] || null;
+
+  const pick = (id: number) => { setSelectedId(id); setDone({}); setShowRefs(false); };
+
+  const steps = selected ? parseSteps(selected.steps).map(splitStep) : [];
+  const imgs = selected ? parseImgRefs(selected.image_refs) : [];
+  const confl = selected ? splitList(selected.confluence || "", /\s\+\s|\s\|\s/) : [];
+  const inval = selected ? splitList(selected.invalidation || "", /\s\|\s/) : [];
+  const p = selected ? perfMap[selected.name] : null;
+  const wr = p && p.total > 0 ? Math.round((p.wins / p.total) * 100) : null;
+  const col = selected ? (SETUP_COLORS[selected.category||""] || C.accent) : C.accent;
+  const doneCount = steps.filter((_, i) => done[i]).length;
 
   return (
-    <div style={{ display:"flex",flexDirection:"column",gap:20 }}>
+    <div style={{ display:"flex",flexDirection:"column",gap:18 }}>
       {modal && <ImgModal src={modal.src} label={modal.label} onClose={()=>setModal(null)} />}
 
       {loadErr && (
@@ -141,226 +194,199 @@ export default function SetupsPage() {
         </div>
       )}
 
-      <div style={{ background:"#070b14",border:`1px solid ${C.amber}44`,borderRadius:10,padding:14,display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap" }}>
+      {/* Cabeçalho */}
+      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap" }}>
         <div>
-          <div style={{ fontSize:9,color:C.amber,letterSpacing:2,marginBottom:4 }}>MESA DE OPERAÇÃO</div>
-          <div style={{ fontSize:13,color:"#e2e8f0" }}>XAUUSD — London Structure · SOLUSD — SMC 3-Step. Checklist sequencial, não parágrafos.</div>
+          <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>Setups</div>
+          <div style={{ fontSize:11,color:C.muted,marginTop:2 }}>Escolhe um setup e segue os passos por ordem.</div>
         </div>
-        <Link href="/sessao" style={{ background:"#3b2a05",color:C.amber,border:`1px solid ${C.amber}`,padding:"7px 14px",borderRadius:4,fontSize:12,textDecoration:"none",fontWeight:600 }}>Ir para /sessao</Link>
-      </div>
-
-      <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start" }}>
-        <div>
-          <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>TRADING OS</div>
-          <div style={{ fontSize:22,fontWeight:600,color:C.accent }}>Setups & Estratégias</div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>Operação: XAUUSD + SOLUSD na Mesa. O resto é biblioteca de estudo.</div>
-        </div>
-        <div style={{ display:"flex", gap:8 }}>
+        <div style={{ display:"flex",gap:8 }}>
           <Link href="/sessao" style={{ background:"#0f4c3a",color:C.accent,border:`1px solid ${C.accent}`,padding:"7px 16px",borderRadius:4,fontSize:12,textDecoration:"none" }}>▶ Abrir sessão</Link>
-          <button onClick={()=>{setShowForm(f=>!f);setEditing(null);}} style={{ background:"#0f4c3a",color:C.accent,border:`1px solid ${C.accent}`,padding:"7px 16px",borderRadius:4,fontSize:12 }}>
-            {showForm&&!editing?"✕ Fechar":"+ Novo Setup"}
+          <button onClick={()=>{setShowForm(f=>!(f&&!editing));setEditing(null);}} style={{ background:"transparent",color:C.secondary,border:`1px solid ${C.border}`,padding:"7px 14px",borderRadius:4,fontSize:12 }}>
+            {showForm&&!editing?"✕ Fechar":"+ Novo setup"}
           </button>
         </div>
       </div>
 
-      {/* MAIN SETUPS HERO */}
-      {(activeTab==="main"||activeTab==="all") && mainSetups.length > 0 && (
-        <div style={{ background:"#070b14",border:`1px solid #2d4a6b`,borderRadius:12,padding:20 }}>
-          <div style={{ fontSize:9,color:"#38bdf8",letterSpacing:2,marginBottom:16 }}>⭐ SETUPS PRINCIPAIS</div>
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:16 }}>
-            {mainSetups.map(s => {
-              const p = perfMap[s.name];
-              const wr = p?.total>0 ? Math.round((p.wins/p.total)*100) : null;
-              const col = SETUP_COLORS[s.category]||C.accent;
-              const steps = parseSteps(s.steps);
-              const imgs = parseImgRefs(s.image_refs);
-              const isOpen = selected?.id === s.id;
-              return (
-                <div key={s.id} style={{ background:C.card,border:`2px solid ${col}33`,borderRadius:10,overflow:"hidden",cursor:"pointer" }} onClick={()=>setSelected(isOpen?null:s)}>
-                  <div style={{ background:col+"11",padding:"14px 16px",borderBottom:`1px solid ${col}22` }}>
-                    <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start" }}>
-                      <div>
-                        <div style={{ fontSize:15,fontWeight:700,color:"#e2e8f0",marginBottom:4 }}>{s.name}</div>
-                        <span style={{ fontSize:9,padding:"2px 10px",borderRadius:10,background:col+"22",color:col,fontWeight:600 }}>{s.category}</span>
-                        <EngineBadge raw={s.engine_strategies} />
-                      </div>
-                      {wr!==null && (
-                        <div style={{ textAlign:"right" }}>
-                          <div style={{ fontSize:20,fontWeight:700,color:wr>=60?C.green:wr>=45?C.amber:C.red }}>{wr}%</div>
-                          <div style={{ fontSize:9,color:C.muted }}>win rate</div>
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ fontSize:11,color:C.secondary,marginTop:10,lineHeight:1.6 }}>{s.description}</div>
-                  </div>
-
-                  {/* Steps always visible */}
-                  <div style={{ padding:16 }}>
-                    <div style={{ fontSize:9,color:C.muted,letterSpacing:1.5,marginBottom:10 }}>PROCESSO DE ENTRADA</div>
-                    {steps.map((step,i) => (
-                      <div key={i} style={{ display:"flex",gap:10,alignItems:"flex-start",marginBottom:8 }}>
-                        <StepBadge n={i+1} />
-                        <div style={{ fontSize:11,color:C.secondary,lineHeight:1.5,paddingTop:4 }}>{step.replace(/^\d+\.\s*/,"")}</div>
-                      </div>
-                    ))}
-
-                    {/* Performance */}
-                    {p && (
-                      <div style={{ display:"flex",gap:16,marginTop:12,paddingTop:12,borderTop:`1px solid ${C.border}` }}>
-                        <div><div style={{ fontSize:9,color:C.muted }}>TRADES</div><div style={{ fontSize:13,color:C.secondary,fontWeight:500 }}>{p.total}</div></div>
-                        <div><div style={{ fontSize:9,color:C.muted }}>P&L</div><div style={{ fontSize:13,fontWeight:600,color:Number(p.pnl)>=0?C.green:C.red }}>${Number(p.pnl).toFixed(0)}</div></div>
-                        <div><div style={{ fontSize:9,color:C.muted }}>RR MED</div><div style={{ fontSize:13,color:C.amber }}>1:{Number(p.avg_rr||0).toFixed(1)}</div></div>
-                        <div style={{ marginLeft:"auto" }}>
-                          <button onClick={e=>{e.stopPropagation();startEdit(s);}} style={{ background:"transparent",color:C.muted,border:`1px solid ${C.border}`,padding:"3px 10px",borderRadius:4,fontSize:10 }}>Editar</button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Reference Images */}
-                    {imgs.length > 0 && (
-                      <div style={{ marginTop:14 }}>
-                        <div style={{ fontSize:9,color:C.muted,letterSpacing:1.5,marginBottom:8 }}>REFERÊNCIAS VISUAIS — CLICA PARA AMPLIAR</div>
-                        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(140px,1fr))",gap:8 }}>
-                          {imgs.map((ref:string)=>(
-                            <div key={ref}
-                              onClick={e=>{e.stopPropagation();setModal({src:ref.startsWith("smc_")?`/smc/${ref}.png`:`/methodology/${ref}.png`,label:IMG_LABELS[ref]||ref});}}
-                              style={{ background:C.elevated,borderRadius:6,overflow:"hidden",cursor:"zoom-in",border:`1px solid ${C.border}` }}>
-                              <img src={ref.startsWith("smc_")?`/smc/${ref}.png`:`/methodology/${ref}.png`} alt={IMG_LABELS[ref]||ref}
-                                style={{ width:"100%",height:80,objectFit:"cover",objectPosition:"top" }}
-                                onError={e=>{(e.target as HTMLImageElement).style.display="none";}} />
-                              <div style={{ padding:"4px 6px",fontSize:8,color:C.muted,lineHeight:1.3 }}>{IMG_LABELS[ref]||ref}</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Confluence + Invalidation when expanded */}
-                    {isOpen && (
-                      <div style={{ marginTop:14,paddingTop:12,borderTop:`1px solid ${C.border}` }}>
-                        {s.confluence && (
-                          <div style={{ marginBottom:10 }}>
-                            <div style={{ fontSize:9,color:C.accent,letterSpacing:1.5,marginBottom:4 }}>CONFLUÊNCIAS OBRIGATÓRIAS</div>
-                            <div style={{ fontSize:11,color:C.secondary,lineHeight:1.6 }}>{s.confluence}</div>
-                          </div>
-                        )}
-                        {s.invalidation && (
-                          <div>
-                            <div style={{ fontSize:9,color:C.red,letterSpacing:1.5,marginBottom:4 }}>INVALIDAÇÃO — NÃO ENTRAR SE:</div>
-                            <div style={{ fontSize:11,color:"#fca5a5",lineHeight:1.6 }}>{s.invalidation}</div>
-                          </div>
-                        )}
-                        {s.timeframes && (
-                          <div style={{ marginTop:10,fontSize:10,color:C.muted }}>
-                            <span style={{ color:C.accent }}>Timeframes: </span>{s.timeframes}
-                            <span style={{ color:C.accent,marginLeft:16 }}>Mercados: </span>{s.markets}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Reference Images Gallery */}
-      <div style={{ background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:16 }}>
-        <div style={{ fontSize:9,color:C.muted,letterSpacing:2,marginBottom:12 }}>📚 BIBLIOTECA VISUAL — METODOLOGIA (clica para ampliar)</div>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:10 }}>
-          {Object.entries(IMG_LABELS).filter(([key])=>!key.startsWith("smc_")).map(([key,label])=>(
-            <div key={key}
-              onClick={()=>setModal({src:`/methodology/${key}.png`,label})}
-              style={{ background:C.elevated,border:`1px solid ${C.border}`,borderRadius:8,overflow:"hidden",cursor:"zoom-in",transition:"border-color 0.15s" }}
-              onMouseEnter={e=>(e.currentTarget.style.borderColor="#2d4a6b")}
-              onMouseLeave={e=>(e.currentTarget.style.borderColor=C.border)}>
-              <img src={`/methodology/${key}.png`} alt={label}
-                style={{ width:"100%",height:90,objectFit:"cover",objectPosition:"top" }} />
-              <div style={{ padding:"6px 8px",fontSize:9,color:C.secondary,lineHeight:1.4 }}>{label}</div>
+      <div style={{ display:"grid",gridTemplateColumns:"220px minmax(0,1fr)",gap:18,alignItems:"start" }}>
+        {/* Lista de setups */}
+        <nav style={{ display:"flex",flexDirection:"column",gap:14,position:"sticky",top:12 }}>
+          {groups.filter(([,list]) => list.length > 0).map(([title, list]) => (
+            <div key={title}>
+              <div style={{ ...label9, marginBottom:6, paddingLeft:10 }}>{title}</div>
+              {list.map(s => {
+                const active = selected?.id === s.id;
+                const c = SETUP_COLORS[s.category||""] || C.accent;
+                const sp = perfMap[s.name];
+                const swr = sp?.total > 0 ? Math.round((sp.wins / sp.total) * 100) : null;
+                return (
+                  <button key={s.id} onClick={()=>pick(s.id)} style={{
+                    display:"flex",alignItems:"center",gap:8,width:"100%",textAlign:"left",
+                    padding:"7px 10px",marginBottom:2,borderRadius:5,fontSize:12,cursor:"pointer",
+                    background: active ? c+"18" : "transparent",
+                    color: active ? "#e2e8f0" : C.secondary,
+                    border: "none", borderLeft: `2px solid ${active ? c : "transparent"}`,
+                  }}>
+                    <span style={{ width:6,height:6,borderRadius:"50%",background:c,flexShrink:0 }} />
+                    <span style={{ flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{s.name}</span>
+                    {swr !== null && <span style={{ fontSize:10,color:C.muted }}>{swr}%</span>}
+                  </button>
+                );
+              })}
             </div>
           ))}
-        </div>
-      </div>
+        </nav>
 
-      {/* Tabs for other setups */}
-      <div style={{ display:"flex",gap:4,borderBottom:`1px solid ${C.border}`,paddingBottom:0 }}>
-        {[["main","Setups Principais"],["ict","ICT / SMC"],["all","Todos"]].map(([id,label])=>(
-          <button key={id} onClick={()=>setActiveTab(id as any)} style={{
-            padding:"6px 16px",fontSize:11,borderRadius:"4px 4px 0 0",cursor:"pointer",
-            background:activeTab===id?C.elevated:"transparent",
-            color:activeTab===id?"#e2e8f0":C.muted,
-            border:`1px solid ${activeTab===id?C.border:"transparent"}`,
-            borderBottom:activeTab===id?"none":"1px solid "+C.border,
-          }}>{label}</button>
-        ))}
-      </div>
-
-      {/* ICT/SMC Setups Grid */}
-      {activeTab !== "main" && (
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))",gap:14 }}>
-          {(activeTab==="ict"?ictSetups:[...ictSetups,...allOther]).map(s=>{
-            const p=perfMap[s.name];
-            const wr=p?.total>0?Math.round((p.wins/p.total)*100):null;
-            const col=SETUP_COLORS[s.category]||C.muted;
-            const steps=parseSteps(s.steps);
-            const isOpen=selected?.id===s.id;
-            return (
-              <div key={s.id} onClick={()=>setSelected(isOpen?null:s)}
-                style={{ background:C.card,border:`1px solid ${isOpen?"#2d4a6b":C.border}`,borderRadius:8,cursor:"pointer" }}>
-                <div style={{ padding:14 }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8 }}>
-                    <div>
-                      <div style={{ fontSize:13,fontWeight:600,color:"#e2e8f0",marginBottom:3 }}>{s.name}</div>
-                      <span style={{ fontSize:9,padding:"1px 8px",borderRadius:10,background:col+"22",color:col }}>{s.category}</span>
-                      <EngineBadge raw={s.engine_strategies} />
-                    </div>
-                    {wr!==null&&<span style={{ fontSize:12,fontWeight:600,color:wr>=60?C.green:wr>=45?C.amber:C.red }}>{wr}%</span>}
+        {/* Setup selecionado */}
+        {selected ? (
+          <div style={{ background:C.card,border:`1px solid ${C.border}`,borderRadius:10,overflow:"hidden" }}>
+            {/* Identidade */}
+            <div style={{ padding:"18px 22px",borderBottom:`1px solid ${C.border}`,borderTop:`3px solid ${col}` }}>
+              <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:16 }}>
+                <div style={{ minWidth:0 }}>
+                  <div style={{ display:"flex",alignItems:"center",gap:10,flexWrap:"wrap" }}>
+                    <div style={{ fontSize:18,fontWeight:700,color:"#e2e8f0" }}>{selected.name}</div>
+                    <span style={{ fontSize:9,padding:"2px 10px",borderRadius:10,background:col+"22",color:col,fontWeight:600 }}>{selected.category}</span>
                   </div>
-                  <div style={{ fontSize:11,color:C.secondary,lineHeight:1.5,marginBottom:10 }}>{s.description}</div>
-                  <div style={{ fontSize:10,color:C.muted }}>
-                    <span style={{ color:C.accent }}>TF:</span> {s.timeframes||"—"} &nbsp;
-                    <span style={{ color:C.accent }}>Markets:</span> {s.markets||"—"}
-                  </div>
-                  {p&&(
-                    <div style={{ display:"flex",gap:14,marginTop:10,paddingTop:10,borderTop:`1px solid ${C.border}`,fontSize:11 }}>
-                      <span style={{ color:C.muted }}>{p.total} trades</span>
-                      <span style={{ color:Number(p.pnl)>=0?C.green:C.red,fontWeight:600 }}>${Number(p.pnl).toFixed(0)}</span>
-                      <span style={{ color:C.amber }}>1:{Number(p.avg_rr||0).toFixed(1)} RR</span>
-                      <button onClick={e=>{e.stopPropagation();startEdit(s);}} style={{ marginLeft:"auto",background:"transparent",color:C.muted,border:`1px solid ${C.border}`,padding:"2px 8px",borderRadius:4,fontSize:10 }}>Editar</button>
-                    </div>
-                  )}
+                  {selected.description && <div style={{ fontSize:12,color:C.secondary,marginTop:6,lineHeight:1.6,maxWidth:760 }}>{selected.description}</div>}
+                  <EngineBadge raw={selected.engine_strategies} />
                 </div>
-                {isOpen&&(
-                  <div style={{ borderTop:`1px solid ${C.border}`,padding:14,background:"#060a12" }}>
-                    {steps.length>0&&(
-                      <div style={{ marginBottom:12 }}>
-                        <div style={{ fontSize:9,color:C.muted,letterSpacing:1.5,marginBottom:8 }}>PASSOS DE ENTRADA</div>
-                        {steps.map((step,i)=>(
-                          <div key={i} style={{ display:"flex",gap:8,marginBottom:6,fontSize:11,color:C.secondary }}>
-                            <span style={{ color:col,fontWeight:600,minWidth:16 }}>{i+1}.</span>
-                            <span>{step.replace(/^\d+\.\s*/,"")}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {s.confluence&&<div style={{ marginBottom:8 }}><div style={{ fontSize:9,color:C.accent,letterSpacing:1.5,marginBottom:4 }}>CONFLUÊNCIAS</div><div style={{ fontSize:11,color:C.secondary }}>{s.confluence}</div></div>}
-                    {s.invalidation&&<div><div style={{ fontSize:9,color:C.red,letterSpacing:1.5,marginBottom:4 }}>INVALIDAÇÃO</div><div style={{ fontSize:11,color:"#fca5a5" }}>{s.invalidation}</div></div>}
+                <button onClick={()=>startEdit(selected)} style={{ background:"transparent",color:C.muted,border:`1px solid ${C.border}`,padding:"4px 12px",borderRadius:4,fontSize:11,flexShrink:0 }}>Editar</button>
+              </div>
+
+              {/* Números + contexto numa linha */}
+              <div style={{ display:"flex",gap:22,marginTop:14,flexWrap:"wrap",fontSize:11 }}>
+                {selected.markets && <div><div style={label9}>Mercados</div><div style={{ color:"#e2e8f0",marginTop:2 }}>{selected.markets}</div></div>}
+                {p && <>
+                  <div><div style={label9}>Trades</div><div style={{ color:"#e2e8f0",marginTop:2 }}>{p.total}</div></div>
+                  {wr !== null && <div><div style={label9}>Win rate</div><div style={{ marginTop:2,fontWeight:600,color:wr>=60?C.green:wr>=45?C.amber:C.red }}>{wr}%</div></div>}
+                  <div><div style={label9}>P&amp;L</div><div style={{ marginTop:2,fontWeight:600,color:Number(p.pnl)>=0?C.green:C.red }}>${Number(p.pnl).toFixed(0)}</div></div>
+                  <div><div style={label9}>RR médio</div><div style={{ marginTop:2,color:C.amber }}>1:{Number(p.avg_rr||0).toFixed(1)}</div></div>
+                </>}
+              </div>
+              {selected.timeframes && (
+                <div style={{ marginTop:10,fontSize:11,color:C.secondary }}>
+                  <span style={{ ...label9, marginRight:8 }}>Timeframes</span><WithTF text={selected.timeframes} />
+                </div>
+              )}
+            </div>
+
+            {/* Passos */}
+            <div style={{ padding:"20px 22px" }}>
+              <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16 }}>
+                <div style={{ ...label9, color:col }}>Passos de entrada</div>
+                {steps.length > 0 && (
+                  <div style={{ display:"flex",alignItems:"center",gap:10,fontSize:10,color:C.muted }}>
+                    <span>{doneCount}/{steps.length} confirmados</span>
+                    {doneCount > 0 && <button onClick={()=>setDone({})} style={{ background:"transparent",border:"none",color:C.muted,fontSize:10,textDecoration:"underline",cursor:"pointer",padding:0 }}>limpar</button>}
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
+
+              {steps.length === 0 && <div style={{ fontSize:12,color:C.muted }}>Este setup ainda não tem passos. Usa “Editar” para os escrever.</div>}
+
+              <ol style={{ listStyle:"none",margin:0,padding:0 }}>
+                {steps.map((st, i) => {
+                  const isDone = !!done[i];
+                  const last = i === steps.length - 1;
+                  return (
+                    <li key={i} style={{ display:"flex",gap:14 }}>
+                      {/* Marcador + linha */}
+                      <div style={{ display:"flex",flexDirection:"column",alignItems:"center" }}>
+                        <button onClick={()=>setDone(d=>({...d,[i]:!d[i]}))} title={isDone?"Desmarcar":"Marcar como confirmado"} style={{
+                          width:28,height:28,borderRadius:"50%",flexShrink:0,cursor:"pointer",padding:0,
+                          display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:700,
+                          background: isDone ? col : "transparent", color: isDone ? "#04121c" : col,
+                          border:`1.5px solid ${col}`,
+                        }}>{isDone ? "✓" : i + 1}</button>
+                        {!last && <div style={{ width:1.5,flex:1,minHeight:14,background: isDone ? col : C.border }} />}
+                      </div>
+                      {/* Texto */}
+                      <div style={{ paddingBottom: last ? 0 : 18, paddingTop:3, opacity: isDone ? 0.55 : 1 }}>
+                        <div style={{ fontSize:13,fontWeight:600,color:"#e2e8f0",lineHeight:1.45 }}><WithTF text={st.title} /></div>
+                        {st.detail && <div style={{ fontSize:12,color:C.secondary,lineHeight:1.6,marginTop:3 }}><WithTF text={st.detail} /></div>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+
+            {/* Entrar só se / Não entrar se */}
+            {(confl.length > 0 || inval.length > 0) && (
+              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",borderTop:`1px solid ${C.border}` }}>
+                <div style={{ padding:"16px 22px",borderRight:`1px solid ${C.border}` }}>
+                  <div style={{ ...label9, color:C.green, marginBottom:10 }}>✓ Entrar só com</div>
+                  {confl.map((x, i) => (
+                    <div key={i} style={{ display:"flex",gap:8,fontSize:12,color:C.secondary,lineHeight:1.5,marginBottom:5 }}>
+                      <span style={{ color:C.green }}>•</span><span><WithTF text={x} /></span>
+                    </div>
+                  ))}
+                  {confl.length === 0 && <div style={{ fontSize:11,color:C.muted }}>—</div>}
+                </div>
+                <div style={{ padding:"16px 22px",background:"#1a0d1033" }}>
+                  <div style={{ ...label9, color:C.red, marginBottom:10 }}>✕ Não entrar se</div>
+                  {inval.map((x, i) => (
+                    <div key={i} style={{ display:"flex",gap:8,fontSize:12,color:"#fca5a5",lineHeight:1.5,marginBottom:5 }}>
+                      <span>•</span><span><WithTF text={x} /></span>
+                    </div>
+                  ))}
+                  {inval.length === 0 && <div style={{ fontSize:11,color:C.muted }}>—</div>}
+                </div>
+              </div>
+            )}
+
+            {/* Referências visuais (fechadas por defeito) */}
+            {imgs.length > 0 && (
+              <div style={{ borderTop:`1px solid ${C.border}`,padding:"12px 22px" }}>
+                <button onClick={()=>setShowRefs(v=>!v)} style={{ background:"transparent",border:"none",padding:0,cursor:"pointer",...label9 }}>
+                  {showRefs ? "▾" : "▸"} Referências visuais ({imgs.length})
+                </button>
+                {showRefs && (
+                  <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:10,marginTop:12 }}>
+                    {imgs.map((ref:string)=>(
+                      <div key={ref} onClick={()=>setModal({src:imgSrc(ref),label:IMG_LABELS[ref]||ref})}
+                        style={{ background:C.elevated,borderRadius:6,overflow:"hidden",cursor:"zoom-in",border:`1px solid ${C.border}` }}>
+                        <img src={imgSrc(ref)} alt={IMG_LABELS[ref]||ref}
+                          style={{ width:"100%",height:90,objectFit:"cover",objectPosition:"top" }}
+                          onError={e=>{(e.target as HTMLImageElement).style.display="none";}} />
+                        <div style={{ padding:"5px 7px",fontSize:9,color:C.muted,lineHeight:1.3 }}>{IMG_LABELS[ref]||ref}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div style={{ fontSize:12,color:C.muted }}>{loadErr ? "" : "A carregar setups…"}</div>
+        )}
+      </div>
+
+      {/* Biblioteca visual (fechada por defeito) */}
+      <div style={{ borderTop:`1px solid ${C.border}`,paddingTop:12 }}>
+        <button onClick={()=>setShowLibrary(v=>!v)} style={{ background:"transparent",border:"none",padding:0,cursor:"pointer",...label9 }}>
+          {showLibrary ? "▾" : "▸"} Biblioteca visual — Elliott e Wyckoff
+        </button>
+        {showLibrary && (
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:10,marginTop:12 }}>
+            {Object.entries(IMG_LABELS).filter(([key])=>!key.startsWith("smc_")).map(([key,label])=>(
+              <div key={key} onClick={()=>setModal({src:`/methodology/${key}.png`,label})}
+                style={{ background:C.elevated,border:`1px solid ${C.border}`,borderRadius:8,overflow:"hidden",cursor:"zoom-in" }}>
+                <img src={`/methodology/${key}.png`} alt={label} style={{ width:"100%",height:90,objectFit:"cover",objectPosition:"top" }} />
+                <div style={{ padding:"6px 8px",fontSize:9,color:C.secondary,lineHeight:1.4 }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Form */}
       {showForm && (
         <div style={{ background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:20 }}>
           <div style={{ fontSize:9,color:C.muted,letterSpacing:2,marginBottom:14 }}>{editing?"EDITAR SETUP":"NOVO SETUP"}</div>
           <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:12,marginBottom:12 }}>
-            {[["name","Nome"],["category","Categoria (dropdown)"],["timeframes","Timeframes"],["markets","Mercados"]].map(([k,l])=>(
+            {([["name","Nome"],["category","Categoria"],["timeframes","Timeframes"],["markets","Mercados"]] as [keyof SetupForm, string][]).map(([k,l])=>(
               <div key={k}>
                 <div style={{ fontSize:9,color:C.muted,letterSpacing:1.5,marginBottom:4 }}>{l.toUpperCase()}</div>
                 {k==="category"
