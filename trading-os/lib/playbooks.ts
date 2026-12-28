@@ -484,11 +484,6 @@ export function stepsFor(pb: AssetPlaybook, fromSignal: boolean): PlaybookStep[]
   return steps;
 }
 
-export function getPlaybook(asset: string): AssetPlaybook | null {
-  if (asset === "XAUUSD" || asset === "SOLUSD") return PLAYBOOKS[asset];
-  return null;
-}
-
 export function calcRR(
   direction: "LONG" | "SHORT",
   entry: number,
@@ -513,15 +508,4 @@ export function sizePerThousand(
   if (dist <= 0) return null;
   const riskMoney = (1000 * riskPct) / 100;
   return riskMoney / dist;
-}
-
-export function sizeForEquity(
-  equity: number,
-  riskPct: number,
-  entry: number,
-  sl: number
-): number | null {
-  const perK = sizePerThousand(riskPct, entry, sl);
-  if (perK == null || !Number.isFinite(equity) || equity <= 0) return null;
-  return (perK * equity) / 1000;
 }

@@ -43,13 +43,6 @@ export const LEGACY_STRATEGIES: StrategyDefinition[] = [
   STRATEGY_SOLUSD_ROTATION,
 ];
 
-export function getStrategyForSymbol(symbol: string): StrategyDefinition | null {
-  const s = String(symbol || "").toUpperCase();
-  if (s === "XAUUSD") return STRATEGY_XAUUSD_OPERACIONAL;
-  if (s === "SOLUSD") return STRATEGY_SOLUSD_OPERACIONAL;
-  return STRATEGIES[s] || null;
-}
-
 export * from "./types";
 export {
   evaluateStrategy,
@@ -58,7 +51,4 @@ export {
   detectBiasH4,
   calcRR,
   normalizeTf,
-  closedCandles,
-  tfMs,
 } from "./engine";
-export * from "./detectors";

@@ -3,8 +3,8 @@
  *
  * ─────────────────────────────────────────────────────────────────────────
  * XTB xAPI DESCONTINUADA (14 mar 2025): ws.xtb.com / xapi.xtb.com foram
- * desligados pela XTB sem substituto oficial. Código histórico em
- * `xtb-xapi.dead.ts` — NÃO é chamado.
+ * desligados pela XTB sem substituto oficial. O cliente antigo da xAPI
+ * foi removido (fica no histórico do git).
  * ─────────────────────────────────────────────────────────────────────────
  *
  * Env: TWELVE_DATA_API_KEY (obrigatória)
@@ -440,10 +440,6 @@ export function setXauM1Demand(on: boolean): void {
   console.log(`[xtb-client] M1 do ouro ${on ? "ligado (Operacional armado)" : "desligado"} · créditos hoje:`, getTwelveDataCreditStats().used);
 }
 
-export function getXauM1Demand(): boolean {
-  return !!state().m1Demand;
-}
-
 /** Arranca o cliente XAU (idempotente). */
 export function startXtbClient(): void {
   const s = state();
@@ -453,7 +449,7 @@ export function startXtbClient(): void {
 
   console.log(
     "[xtb-client] XTB xAPI descontinuada (14 mar 2025) — fonte primária: Twelve Data. " +
-      "Ver xtb-xapi.dead.ts para o código histórico."
+      "O código antigo da xAPI está no histórico do git."
   );
 
   (async () => {
