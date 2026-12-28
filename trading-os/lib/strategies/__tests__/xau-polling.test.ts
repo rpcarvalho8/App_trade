@@ -15,7 +15,7 @@ vi.mock("@/lib/marketdata/candle-cache", () => ({
   cacheStats: async () => ({}),
 }));
 
-const STEP: Record<string, number> = { H4: 4 * 3600_000, M15: 15 * 60_000, M5: 5 * 60_000 };
+const STEP: Record<string, number> = { H4: 4 * 3600_000, M15: 15 * 60_000, M5: 5 * 60_000, M1: 60_000 };
 const candles = (tf: string, n: number) => {
   const end = Math.floor(Date.now() / STEP[tf]) * STEP[tf];
   return Array.from({ length: n }, (_, i) => {
@@ -48,6 +48,22 @@ describe("polling XAU (Twelve Data)", () => {
     expect(getXauMarketStatus().lastError).toBeUndefined();
     // Só o M15 voltou a pedir histórico completo; os outros já tinham barras.
     expect(fetchMock).toHaveBeenLastCalledWith("M15", 500);
+  });
+
+  it("M1 só é pedido com o Operacional armado", async () => {
+    const { pollXauOnce, setXauM1Demand, getXauBuffers } = await import("@/lib/marketdata/xtb-client");
+    fetchMock.mockImplementation(async (tf: string, size: number) => candles(tf, size));
+    const now = Math.floor(Date.now() / 60_000) * 60_000 + 30_000;
+    await pollXauOnce(now);
+    expect(fetchMock.mock.calls.some((c) => c[0] === "M1")).toBe(false);
+    setXauM1Demand(true);
+    await pollXauOnce(now + 60_000);
+    expect(fetchMock.mock.calls.some((c) => c[0] === "M1")).toBe(true);
+    expect(getXauBuffers().get("M1")!.length).toBeGreaterThan(0);
+    setXauM1Demand(false);
+    const n = fetchMock.mock.calls.filter((c) => c[0] === "M1").length;
+    await pollXauOnce(now + 120_000);
+    expect(fetchMock.mock.calls.filter((c) => c[0] === "M1").length).toBe(n);
   });
 
   it("emite preço para o motor quando os dados chegam", async () => {

@@ -335,8 +335,126 @@ function rotationPlaybook(asset: SessionAsset): AssetPlaybook {
   };
 }
 
-/** Uma Mesa por estratégia do motor: os passos são os da estratégia, não os do activo. */
+
+/**
+ * O método do journal: POI M15 em premium/desconto → no M1, UTAD/Spring (ou sweep) e CHoCH do
+ * último fundo/topo válido → reteste da FVG M1. Elliott e Wyckoff dão o contexto e a nota (A/B/C).
+ */
+function operacionalPlaybook(asset: SessionAsset): AssetPlaybook {
+  const base = PLAYBOOKS[asset];
+  const isXau = asset === "XAUUSD";
+  return {
+    ...base,
+    strategyId: isXau ? "xauusd-operacional" : "solusd-operacional",
+    setupName: "SMC 3-Step Scalping",
+    title: "Operacional (POI M15 → CHoCH M1)",
+    tagline: "O M15 corrige para 0,5–0,79 do último impulso. No M1 esperas a varredura (UTAD/Spring) e a quebra do último fundo/topo válido. Entras no reteste.",
+    sessionWindow: isXau
+      ? "Sem horário fixo: o modelo vale a qualquer hora. Nada novo 30 min antes de notícia forte."
+      : "Sem horário fixo. Ao fim-de-semana a liquidez é fraca: exige reteste limpo.",
+    timeframes: "D1/H4 = contexto (Elliott, fase Wyckoff) · M15 = POI 0,5–0,79 + FVG/OB · M1 = UTAD/Spring, CHoCH e reteste",
+    minRR: 3,
+    maxTrades: 2,
+    maxDailyDD: 1.5,
+    pauseAfterLosses: 2,
+    pauseMinutes: 60,
+    defaultRiskPct: 0.5,
+    reducedRiskPct: 0.25,
+    status: "live",
+    statusNote: "Nota do sinal: A = 4–5 confluências (FVG/OB no POI, correcção ABC, micro-range Wyckoff, quebra em 5 ondas, H4 a favor), B = 2–3. Notas C não alertam.",
+    steps: [
+      {
+        id: "news",
+        label: "Confirmar que não há notícia forte a 30 minutos",
+        chart: "Painel Contexto (calendário)",
+        do: isXau ? "Procura CPI, NFP, FOMC, PCE ou discurso da Fed nos próximos 30 minutos." : "Procura notícias de alto impacto e funding/liquidações extremos na SOL.",
+        yesIf: "Nenhum evento forte nos próximos 30 minutos.",
+        noIf: "Há notícia forte em breve. A app bloqueia este passo sozinha.",
+        kind: "news",
+        engineStep: "calendar_clean",
+      },
+      {
+        id: "context",
+        label: "Ler o contexto: onda de Elliott e fase de Wyckoff",
+        chart: "Gráficos D1 / H4",
+        do: "Em que onda está o preço (impulso 3/5, ou A-B-C de uma correcção)? Há range de Wyckoff (acumulação/distribuição)? Se estás em Fase B, não operas o rompimento. O sinal já traz a leitura do motor (zigue-zague, flat regular/irregular, triângulo, W-X-Y; acumulação, distribuição, re-acumulação, re-distribuição e a fase): confirma-a no gráfico.",
+        yesIf: "Consegues dizer a contagem principal, a alternativa e o nível que a invalida.",
+        noIf: "Não há leitura clara, ou o preço está em Fase B no meio do range.",
+        kind: "manual",
+      },
+      {
+        id: "poi",
+        label: "Preço no POI do M15 (0,5–0,79 do último impulso)",
+        chart: "Gráfico M15",
+        do: "Traça o Fibonacci do último impulso M15 que quebrou estrutura. Para vender, o preço tem de estar em premium (0,5–0,79); para comprar, em desconto. Melhor ainda se houver FVG/OB M15/H1 nessa zona e a correcção vier em 3 pernas (ABC).",
+        yesIf: "O preço está entre 0,5 e 0,79 do impulso, a favor da direcção do M15 (o motor avisa com ARMADO).",
+        noIf: "Ainda não chegou a 0,5, ou já passou 0,79/1,0 (impulso invalidado), ou vais contra o M15.",
+        kind: "manual",
+        engineStep: "poi_premium_discount",
+      },
+      {
+        id: "micro",
+        label: "No M1: varredura (UTAD/Spring) e CHoCH do último fundo/topo válido",
+        chart: "Gráfico M1",
+        do: "Dentro do POI espera que o M1 tome a liquidez de um topo (para vender) ou fundo (para comprar) — idealmente o UTAD/Spring de um micro-range. Depois uma vela tem de FECHAR com corpo para lá do último fundo/topo válido. Quebra em 5 ondas é impulsiva; em 3 é suspeita.",
+        yesIf: "Houve varredura e o CHoCH fechou com corpo para lá do fundo/topo válido.",
+        noIf: "Só pavio para lá do nível, quebra em 3 ondas, ou o preço continua a fazer novos extremos.",
+        kind: "manual",
+        engineStep: "micro_structure",
+      },
+      {
+        id: "retest",
+        label: "Entrada no reteste da FVG M1 (ou 0,5–0,79 da perna da quebra)",
+        chart: "Gráfico M1",
+        do: "Não entres na vela da quebra. Espera o regresso à FVG que a quebra deixou, ou a 0,5–0,79 dessa perna. SL para lá do extremo do UTAD/Spring. Tens até 30 velas M1.",
+        yesIf: "O preço voltou à FVG/zona e o extremo continua intacto.",
+        noIf: "Fechou para lá do extremo (setup morto) ou passaram 30 velas sem reteste.",
+        kind: "manual",
+        engineStep: "fvg_retest",
+      },
+      {
+        id: "rr",
+        label: "TP na liquidez do M15 com pelo menos 1:3",
+        chart: "Calculadora desta página",
+        do: "TP no extremo do impulso M15, PDH/PDL ou zona oposta. A calculadora tem de dar 1:3 ou mais.",
+        yesIf: "1:3 ou superior.",
+        noIf: "Menos de 1:3. Não alargas o TP à força.",
+        kind: "rr",
+      },
+      {
+        id: "risk",
+        label: "Fixar o risco e o estado para operar",
+        chart: "Calculadora + Estado para operar",
+        do: "Risco 0,5% (0,25% se estiveres cansado). Máximo 2 trades por dia neste activo.",
+        yesIf: "Risco definido e estado para operar ok.",
+        noIf: "Sono, stress ou nota mental fora das regras, ou já fizeste 2 trades hoje.",
+        kind: "filters",
+      },
+    ],
+    management: [
+      "SL para lá do extremo do UTAD/Spring (+0,1 ATR M15).",
+      "Stop para break-even depois de um BOS a favor no M1/M15 — nunca deixas a trade a noite ou o fim-de-semana sem BE.",
+      "TP na liquidez do M15 (extremo do impulso, PDH/PDL). Se fechares antes, regista porquê.",
+    ],
+    invalidation: [
+      "Uma vela M1 fecha para lá do extremo do UTAD/Spring.",
+      "Uma vela M15 fecha para lá da origem do impulso (retração > 100%).",
+      "30 velas M1 depois do CHoCH sem reteste.",
+      "Notícia forte a sair. R:R abaixo de 1:3.",
+    ],
+    killSwitch: [
+      "Duas perdas seguidas: paras 60 minutos.",
+      "No máximo 2 trades por dia neste activo (o 3.º trade do dia é onde nasce o revenge trading).",
+      "Se já perdeste 1,5% da conta hoje: paras.",
+      "Nota D: não operas.",
+    ],
+  };
+}
+
+/** Uma Mesa por estratégia do motor: os passos são os da estratégia, não os do activo. A primeira de cada activo é a principal. */
 export const STRATEGY_PLAYBOOKS: Record<string, AssetPlaybook> = {
+  "xauusd-operacional": operacionalPlaybook("XAUUSD"),
+  "solusd-operacional": operacionalPlaybook("SOLUSD"),
   "xauusd-london-structure": PLAYBOOKS.XAUUSD,
   "xauusd-htf-rotation": rotationPlaybook("XAUUSD"),
   "solusd-smc-3step": PLAYBOOKS.SOLUSD,

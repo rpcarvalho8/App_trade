@@ -52,13 +52,16 @@ function harness(v = variant()) {
 describe("definição das variantes", () => {
   const variants = buildShadowVariants();
 
-  it("duas variantes de XAUUSD com ids próprios, fora do registo das estratégias reais", () => {
+  it("variantes com ids próprios, fora do registo das estratégias reais (as antigas passam a sombra)", () => {
     expect(variants.map((v) => v.id)).toEqual([
       "xauusd-london-structure@sem-londres",
       "xauusd-htf-rotation@rrcap2",
+      "xauusd-london-structure@antiga",
+      "xauusd-htf-rotation@antiga",
+      "solusd-smc-3step@antiga",
+      "solusd-htf-rotation@antiga",
     ]);
     for (const v of variants) {
-      expect(v.symbol).toBe("XAUUSD");
       expect(STRATEGIES[v.id]).toBeUndefined();
       expect(v.definition.id).toBe(v.id);
     }

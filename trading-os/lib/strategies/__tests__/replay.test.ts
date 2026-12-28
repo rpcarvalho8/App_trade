@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { replayStrategies } from "@/lib/strategies/replay";
-import { STRATEGIES_BY_SYMBOL } from "@/lib/strategies";
+import { LEGACY_STRATEGIES } from "@/lib/strategies";
+
+const XAU_LEGACY = LEGACY_STRATEGIES.filter((s) => s.symbol === "XAUUSD");
 import { aggregateCandles } from "@/lib/marketdata/ohlc-utils";
 import type { Candle } from "@/lib/strategies/types";
 
@@ -27,7 +29,7 @@ describe("replay do motor XAU", () => {
     const end = Date.UTC(2026, 10, 19, 16, 0);
     const M5 = walk(40, end);
     const data = { M5, M15: aggregateCandles(M5, "M15"), H4: aggregateCandles(M5, "H4") };
-    const reports = replayStrategies(STRATEGIES_BY_SYMBOL.XAUUSD, data, end - 3 * 86_400_000, end);
+    const reports = replayStrategies(XAU_LEGACY, data, end - 3 * 86_400_000, end);
     expect(reports).toHaveLength(2);
     for (const r of reports) {
       expect(r.cycles).toBeGreaterThan(500);
@@ -42,8 +44,8 @@ describe("replay com janela horária", () => {
     const end = Date.UTC(2026, 10, 19, 16, 0);
     const M5 = walk(40, end);
     const data = { M5, M15: aggregateCandles(M5, "M15"), H4: aggregateCandles(M5, "H4") };
-    const all = replayStrategies(STRATEGIES_BY_SYMBOL.XAUUSD, data, end - 3 * 86_400_000, end);
-    const win = replayStrategies(STRATEGIES_BY_SYMBOL.XAUUSD, data, end - 3 * 86_400_000, end, { utcHours: [7, 20] });
+    const all = replayStrategies(XAU_LEGACY, data, end - 3 * 86_400_000, end);
+    const win = replayStrategies(XAU_LEGACY, data, end - 3 * 86_400_000, end, { utcHours: [7, 20] });
     expect(win[1].cycles).toBeLessThan(all[1].cycles);
     for (const sg of win.flatMap((r) => r.signals)) {
       const h = Number(sg.at.slice(11, 13));

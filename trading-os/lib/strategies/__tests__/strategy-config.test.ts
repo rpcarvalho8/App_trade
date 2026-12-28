@@ -12,6 +12,9 @@ const KNOWN_STEPS = [
   "fvg_golden_ratio",
   "htf_zone_tap",
   "ltf_mss",
+  "poi_premium_discount",
+  "micro_structure",
+  "fvg_retest",
 ];
 /** Confluências tratadas pelo buildSignal (não vêm de um passo). */
 const isSoftKey = (k: string) =>

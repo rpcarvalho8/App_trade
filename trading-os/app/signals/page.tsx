@@ -47,6 +47,8 @@ type StrategyInfo = {
 };
 
 const SETUP_NAME: Record<string, string> = {
+  "xauusd-operacional": "Operacional (POI M15 → CHoCH M1)",
+  "solusd-operacional": "Operacional (POI M15 → CHoCH M1)",
   "xauusd-london-structure": "XAUUSD — London Structure",
   "solusd-smc-3step": "SMC 3-Step Scalping",
   "xauusd-htf-rotation": "HTF Imbalance Rotation",

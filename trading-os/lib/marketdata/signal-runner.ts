@@ -29,6 +29,7 @@ import {
   getXauFreshness,
   getXauPrice,
   resolveXauPrice,
+  setXauM1Demand,
 } from "@/lib/marketdata/xtb-client";
 import { getSolBuffers, getSolSpread, onSolTick, startKrakenClient } from "@/lib/marketdata/kraken-client";
 import { aggregateCandles } from "@/lib/marketdata/ohlc-utils";
@@ -374,6 +375,8 @@ async function evalXauInner(tickPrice: number): Promise<void> {
 
   // Notícia crítica de última hora no ouro = mercado sujo, como um evento de calendário.
   await runAsset("XAUUSD", { now, calendarClean: !newsBlocked && !newsShockActive("XAUUSD", now), price, candlesByTf });
+  // O Operacional entra no M1: com o preço num POI M15 (setup armado), o cliente do ouro passa a pedir M1.
+  setXauM1Demand(STRATEGIES_BY_SYMBOL.XAUUSD.some((st) => s.states[st.id]?.poi != null));
 }
 
 async function evalSol(price: number, spread?: number): Promise<void> {

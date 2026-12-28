@@ -26,10 +26,20 @@
  */
 import { MultiTfBuffers, tfToMs, floorTime } from "./candle-buffer";
 import { fetchTwelveDataOhlc, getTwelveDataCreditStats } from "./twelvedata-client";
+import { CandleBuffer } from "./candle-buffer";
 import { loadCachedCandles, saveCandlesToCache, cacheStats } from "./candle-cache";
 import type { Candle } from "@/lib/strategies/types";
 
 export const XAU_TIMEFRAMES = ["H4", "M15", "M5"] as const;
+
+/**
+ * M1 do ouro só a pedido: o Operacional entra no M1, mas M1 contínuo (1440 créditos/dia) não cabe
+ * no plano grátis do Twelve Data (800/dia). O runner liga a procura quando o Operacional está
+ * armado (preço no POI M15) e desliga quando o setup acaba. Cada hora armada custa ~60 créditos;
+ * acima de M1_CREDIT_CEILING créditos no dia o M1 pára, para nunca deixar o M5/M15 sem quota.
+ */
+export const M1_CREDIT_CEILING = 720;
+const M1_BACKFILL = 300;
 export type XauSource = "twelvedata" | "cache" | "none";
 
 export interface XtbTick {
@@ -84,6 +94,7 @@ const CANDLE_MS: Record<string, number> = {
   M5: 5 * 60_000,
   M15: 15 * 60_000,
   H4: 4 * 60 * 60_000,
+  M1: 60_000,
 };
 
 const DISCLAIMER =
@@ -104,6 +115,8 @@ interface XauState {
   /** Última barra (epoch floor) para a qual já pedimos dados, por TF. */
   lastFetchedBar: Record<string, number>;
   skippedPolls: number;
+  /** O Operacional está armado e precisa de M1. */
+  m1Demand?: boolean;
 }
 
 function state(): XauState {
@@ -246,7 +259,7 @@ export function onlyClosed(candles: Candle[], tf: string, fetchedAt: number): Ca
 }
 
 /** Tamanho do pedido quando o TF ainda não tem barras suficientes (arranque ou recuperação). */
-const BACKFILL_SIZE: Record<string, number> = { H4: 250, M15: 500, M5: 400 };
+const BACKFILL_SIZE: Record<string, number> = { H4: 250, M15: 500, M5: 400, M1: M1_BACKFILL };
 
 /** Ouro fechado: sábado inteiro, sexta depois das 22h UTC e domingo antes das 22h UTC. */
 export function xauMarketClosed(now = Date.now()): boolean {
@@ -263,7 +276,11 @@ export function xauMarketClosed(now = Date.now()): boolean {
 async function refreshTf(tf: string, now = Date.now()): Promise<boolean> {
   const s = state();
   const buf = s.buffers.get(tf)!;
-  const needsBackfill = buf.length < MIN_BARS[tf];
+  // M1: backfill quando o buffer está vazio ou com um buraco (a procura esteve desligada).
+  const needsBackfill =
+    tf === "M1"
+      ? buf.length < 30 || (buf.last()?.time ?? 0) < now - 30 * 60_000
+      : buf.length < MIN_BARS[tf];
   if (!needsBackfill && !shouldFetchForNewCandle(tf, now)) return false;
   const period = CANDLE_MS[tf] || tfToMs(tf);
   const size = needsBackfill ? BACKFILL_SIZE[tf] : incrementalSize(tf, buf.last()?.time, now);
@@ -357,6 +374,14 @@ export async function pollXauOnce(now = Date.now()): Promise<boolean> {
       errors.push(`${tf}: ${e?.message || e}`);
     }
   }
+  if (s.m1Demand && getTwelveDataCreditStats().used < M1_CREDIT_CEILING) {
+    ensureM1Buffer();
+    try {
+      if (await refreshTf("M1", now)) any = true;
+    } catch (e: any) {
+      errors.push(`M1: ${e?.message || e}`);
+    }
+  }
   if (any) s.source = "twelvedata";
   if (errors.length) {
     s.lastError = errors.join(" · ");
@@ -394,6 +419,29 @@ async function loadFromCache(): Promise<void> {
   if (warmUpComplete()) {
     state().source = "cache";
   }
+}
+
+/** Buffer M1 criado à primeira procura (não entra no aquecimento nem na frescura do feed). */
+function ensureM1Buffer(): CandleBuffer {
+  const s = state();
+  let b = s.buffers.buffers.get("M1");
+  if (!b) {
+    b = new CandleBuffer("M1", 2000);
+    s.buffers.buffers.set("M1", b);
+  }
+  return b;
+}
+
+/** O runner liga/desliga a procura de M1 (Operacional armado no ouro). */
+export function setXauM1Demand(on: boolean): void {
+  const s = state();
+  if (!!s.m1Demand === on) return;
+  s.m1Demand = on;
+  console.log(`[xtb-client] M1 do ouro ${on ? "ligado (Operacional armado)" : "desligado"} · créditos hoje:`, getTwelveDataCreditStats().used);
+}
+
+export function getXauM1Demand(): boolean {
+  return !!state().m1Demand;
 }
 
 /** Arranca o cliente XAU (idempotente). */

@@ -6,7 +6,7 @@
  * Este módulo é puro de propósito (sem DB nem alertas): o runner injeta o `log`.
  */
 import { createEngineState, runStrategyCycle } from "./engine";
-import { STRATEGY_XAUUSD, STRATEGY_XAUUSD_ROTATION } from "./index";
+import { LEGACY_STRATEGIES, STRATEGY_XAUUSD, STRATEGY_XAUUSD_ROTATION } from "./index";
 import type { EngineContext, EngineState, StrategyDefinition } from "./types";
 import type { EngineLogRow } from "@/lib/engine-log";
 
@@ -41,6 +41,13 @@ export function withRrCap(base: StrategyDefinition, cap: number, id: string): St
 export function buildShadowVariants(): ShadowVariant[] {
   const lId = `${STRATEGY_XAUUSD.id}@sem-londres`;
   const rId = `${STRATEGY_XAUUSD_ROTATION.id}@rrcap2`;
+  // Estratégias antigas tal como estavam: deixaram de alertar, mas continuam medidas para comparar com o Operacional.
+  const legacy: ShadowVariant[] = LEGACY_STRATEGIES.map((st) => ({
+    id: `${st.id}@antiga`,
+    symbol: st.symbol,
+    description: `${st.name} (antiga, só registo)`,
+    definition: { ...st, id: `${st.id}@antiga` },
+  }));
   return [
     {
       id: lId,
@@ -55,6 +62,7 @@ export function buildShadowVariants(): ShadowVariant[] {
       description: "HTF Rotation com rrCap=2 (TP máximo a 2R)",
       definition: withRrCap(STRATEGY_XAUUSD_ROTATION, 2, rId),
     },
+    ...legacy,
   ];
 }
 
