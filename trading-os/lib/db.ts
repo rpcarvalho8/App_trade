@@ -395,6 +395,16 @@ async function migrateChallenges(): Promise<void> {
     ["ended_at", "TEXT"],
   ]);
   await addColumns("trades", [["account", "TEXT"]]);
+  // Prontidão diária (Intervals.icu): cor do dia e cor gravada em cada trade.
+  await db.execute(`CREATE TABLE IF NOT EXISTS readiness_days (
+      date TEXT PRIMARY KEY,
+      color TEXT NOT NULL,
+      reasons TEXT DEFAULT '[]',
+      hrv REAL, hrv_base REAL, hrv_sd REAL, hrv7 REAL,
+      rhr REAL, rhr_base REAL, sleep_h REAL,
+      updated_at TEXT
+    )`);
+  await addColumns("trades", [["readiness", "TEXT"]]);
   // Trades antigas: a conta onde o P&L já entrou.
   await db.execute("UPDATE trades SET account=equity_account WHERE (account IS NULL OR account='') AND equity_account IS NOT NULL AND equity_account!=''");
   const accts = await db.execute("SELECT name, symbols FROM trade_accounts WHERE COALESCE(status,'active')='active'");

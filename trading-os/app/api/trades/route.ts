@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { accountForSymbol, revertTradeEquity, syncTradeEquity } from "@/lib/accounts-db";
 import { initDB, db } from "@/lib/db";
 import { canonicalizePair } from "@/lib/pairs";
+import { readinessColorFor } from "@/lib/readiness-db";
 import { deriveOutcome, realizedR, validateTrade, type Side } from "@/lib/risk";
 
 const TRADE_FIELDS = ["date","pair","direction","setup","session","entry","exit_price","stop_loss","take_profit","risk_percent","pnl","rr_planned","rr_real","outcome","elliott_wave","wyckoff_phase","wyckoff_event","imbalance_zone","htf_bias","confluences","entry_reason","shock_type","shock_timeframe","management","lesson","notes","screenshot_before","screenshot_after","screenshot_entry","tags","mental_state","followed_plan","sleep_quality","fatigue_level","stress_level","anxiety_level","focus_level","confidence_level","emotional_state","pre_session_notes","post_trade_emotion","commission","swap_funding","spread_pts","account"] as const;
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest) {
     deriveClosedFields(b);
     // Conta da trade: a escolhida no journal; senão a conta activa do activo (fica presa a esse desafio).
     if (!b.account) b.account = (await accountForSymbol(String(b.pair)).catch(() => null))?.account?.name ?? null;
+    // Cor de prontidão do dia da trade (nunca do cliente). Falha no Intervals.icu não impede gravar.
+    const readiness = await readinessColorFor(String(b.date || "").slice(0, 10)).catch(() => null);
     const vals = TRADE_FIELDS.map(f => {
       const v = b[f];
       // Sem valor por omissão: "seguiu o plano" tem de ser respondido, não assumido.
@@ -72,8 +75,8 @@ export async function POST(req: NextRequest) {
       return v ?? "";
     });
     const result = await db.execute({
-      sql: `INSERT INTO trades (${TRADE_FIELDS.join(",")}) VALUES (${TRADE_FIELDS.map(()=>"?").join(",")})`,
-      args: vals,
+      sql: `INSERT INTO trades (${TRADE_FIELDS.join(",")},readiness) VALUES (${TRADE_FIELDS.map(()=>"?").join(",")},?)`,
+      args: [...vals, readiness],
     });
     const id = Number(result.lastInsertRowid);
     // Trade já fechada: o P&L líquido entra no capital da conta.
@@ -114,6 +117,12 @@ export async function PUT(req: NextRequest) {
     return v ?? "";
   });
   await db.execute({ sql:`UPDATE trades SET ${sets} WHERE id=?`, args:[...vals, id] });
+  // Sinal do motor validado (deixou de ser PENDING): grava a cor de prontidão do seu dia, se ainda não tiver.
+  const row = (await db.execute({ sql:"SELECT date, outcome, readiness FROM trades WHERE id=?", args:[id] })).rows[0] as Record<string, unknown> | undefined;
+  if (row && row.outcome !== "PENDING" && !row.readiness) {
+    const color = await readinessColorFor(String(row.date || "").slice(0, 10)).catch(() => null);
+    if (color) await db.execute({ sql:"UPDATE trades SET readiness=? WHERE id=?", args:[color, id] });
+  }
   await syncTradeEquity(Number(id)).catch((e) => console.warn("[trades] capital:", e instanceof Error ? e.message : e));
   return NextResponse.json({ ok: true });
 }

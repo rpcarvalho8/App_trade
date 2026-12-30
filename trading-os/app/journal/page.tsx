@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { JOURNAL_PAIRS, canonicalizePair, isSessionPair } from "@/lib/pairs";
 import { validateTrade } from "@/lib/risk";
+import { confirmIfRedDay } from "@/app/components/ReadinessCard";
 import { accountForTradeIn, isActive, netPnl, STATUS_LABEL, tradeFees, type Account } from "@/lib/accounts";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",purple:"#c084fc",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
@@ -425,6 +426,8 @@ function JournalInner() {
     if (form.outcome!=="RUNNING" && form.followed_plan==="") {
       setMsg("Responde a «Seguiu o plano?» antes de gravar uma trade fechada."); return;
     }
+    // Entrada nova em dia VERMELHO na prontidão: confirma antes de registar.
+    if (!editingId && !(await confirmIfRedDay())) { setMsg("Entrada não registada (dia vermelho)."); return; }
     setSaving(true); setMsg("");
     const payload = {
       ...form,
@@ -896,7 +899,7 @@ function JournalInner() {
                       {t.outcome}
                     </span>
                   </td>
-                  <td style={{ color:{A:C.green,B:C.accent,C:C.amber,D:C.red}[t.mental_state as string]||C.muted,fontWeight:600 }}>{t.mental_state}</td>
+                  <td style={{ color:{A:C.green,B:C.accent,C:C.amber,D:C.red}[t.mental_state as string]||C.muted,fontWeight:600 }}>{t.mental_state}{t.readiness&&<span title={`Prontidão: ${t.readiness}`} style={{ marginLeft:4,fontSize:9,color:({VERDE:C.green,AMARELO:C.amber,VERMELHO:C.red} as Record<string,string>)[t.readiness]||C.muted }}>●</span>}</td>
                   <td style={{ color:Number(t.sleep_quality)>=7?C.green:Number(t.sleep_quality)>=5?C.amber:C.red,fontSize:11 }}>{t.sleep_quality||"—"}</td>
                   <td style={{ color:t.followed_plan?C.green:C.red }}>{t.followed_plan?"✓":"✗"}</td>
                   <td onClick={e=>e.stopPropagation()}>
