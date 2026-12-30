@@ -25,6 +25,7 @@ GEMINI_MODEL=gemini-flash-latest
 RESET_TOKEN=escolhe-um-segredo   # obrigatório para POST /api/reset
 ALERT_THRESHOLD_GOLD=0.15
 ALERT_THRESHOLD_SOL=0.8
+STUDY_EMAIL_TO=tu@gmail.com     # aviso «Estudo feito AAAA-MM-DD» lido pela atualização noturna do calendário
 ```
 
 ---

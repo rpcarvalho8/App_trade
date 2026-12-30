@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initDB, db } from "@/lib/db";
-import { buildStudyPlan, isISODate, studyStreak } from "@/lib/study";
+import { buildStudyPlan, isISODate, studyStreak, studyEmailSubject } from "@/lib/study";
+import { sendAlertEmail } from "@/lib/alert-email";
 
 /**
  * GET ?today=YYYY-MM-DD (data local do browser) → registo de hoje, sequência, últimos 14 dias
@@ -55,5 +56,12 @@ export async function POST(req: NextRequest) {
             done = COALESCE(?, done), note = COALESCE(?, note), updated_at = datetime('now')`,
     args: [date, done, note, done, note],
   });
+  // Aviso por e-mail quando o dia é marcado/desmarcado: a atualização noturna do calendário lê-o no Gmail.
+  // Destino: STUDY_EMAIL_TO (caixa que a tarefa noturna lê) ou, se faltar, ALERT_EMAIL_TO.
+  if (done !== null) {
+    sendAlertEmail(studyEmailSubject(date, done === 1), `Estudo ${done === 1 ? "feito" : "desmarcado"}: ${date}\nNota: ${note ?? ""}`,
+      process.env.STUDY_EMAIL_TO)
+      .catch((e) => console.warn("[study] e-mail não enviado:", e?.message || e));
+  }
   return NextResponse.json({ ok: true });
 }

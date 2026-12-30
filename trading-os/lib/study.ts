@@ -456,3 +456,12 @@ export function mergeCalendarDescription(existing: string, section: string): str
   }
   return cur ? `${section}<br><br>${cur}` : section;
 }
+
+/**
+ * Assunto do e-mail enviado ao marcar/desmarcar o estudo (sendAlertEmail acrescenta «[TradingOS] »).
+ * A tarefa noturna procura «[TradingOS] Estudo feito YYYY-MM-DD» / «Estudo desmarcado YYYY-MM-DD» no Gmail;
+ * para cada data conta o e-mail mais recente.
+ */
+export function studyEmailSubject(date: string, done: boolean): string {
+  return `Estudo ${done ? "feito" : "desmarcado"} ${date}`;
+}

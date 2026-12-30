@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   STUDY_PLAN, SEED_RESOURCES, STUDY_QUEUE, CALENDAR_MARK_START, studyDayFor, studyStreak, weekdayOf, isISODate,
-  buildStudyPlan, calendarStudySection, mergeCalendarDescription,
+  buildStudyPlan, calendarStudySection, mergeCalendarDescription, studyEmailSubject,
 } from "@/lib/study";
 
 describe("plano de estudo", () => {
@@ -77,5 +77,12 @@ describe("plano adaptativo no bloco de trading", () => {
     expect(again.split(CALENDAR_MARK_START).length).toBe(2);
     expect(again).toContain("Tema novo:");
     expect(again.endsWith("Plano de trades no máximo 200 euros")).toBe(true);
+  });
+});
+
+describe("e-mail de estudo", () => {
+  it("assunto com a data, para a tarefa noturna encontrar", () => {
+    expect(studyEmailSubject("2026-12-09", true)).toBe("Estudo feito 2026-12-09");
+    expect(studyEmailSubject("2026-12-09", false)).toBe("Estudo desmarcado 2026-12-09");
   });
 });
