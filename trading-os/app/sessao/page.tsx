@@ -23,6 +23,8 @@ import {
 import { accountForSymbolIn, KIND_LABEL, usdPerAccountUnit, type Account } from "@/lib/accounts";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import ReadinessCard, { confirmIfRedDay, useReadiness } from "@/app/components/ReadinessCard";
+import DayState, { useDayState } from "@/app/components/DayState";
+import { sleepQuality10, type HealthExtra } from "@/lib/readiness";
 import { propRiskBlock, propStatus } from "@/lib/prop-rules";
 
 const C = {
@@ -117,7 +119,13 @@ export default function SessaoPage() {
   const [eurusd, setEurusd] = useState<number | null>(null);
   /** Cor de prontidão do dia (Intervals.icu). */
   const readiness = useReadiness();
-  const [sleepHours, setSleepHours] = useState("7");
+  const [typedSleep, setTypedSleep] = useState<string | null>(null);
+  /** O sono vem do relógio (Intervals.icu) até o Rui o mudar à mão. */
+  const autoSleepH = readiness.data?.status === "ok" ? readiness.data.sleepH ?? null : null;
+  const sleepTouched = typedSleep != null;
+  const sleepHours = typedSleep ?? (autoSleepH != null ? String(autoSleepH) : "7");
+  /** Estado do dia: saúde + notas que vais juntando (cada trade de hoje fica ligada a ele pela data). */
+  const dayState = useDayState(new Date().toLocaleDateString("sv-SE"));
   const [stress, setStress] = useState("3");
   const [grade, setGrade] = useState("B");
   const [outcome, setOutcome] = useState<"RUNNING" | "WIN" | "LOSS" | "BE">("RUNNING");
@@ -377,7 +385,8 @@ export default function SessaoPage() {
     }
     setSaving(true);
     setSaveMsg("");
-    const sleepQ = Math.min(10, Math.max(1, Math.round(Number(sleepHours) || 7)));
+    const extra = (readiness.data as { extra?: HealthExtra } | null)?.extra;
+    const sleepQ = sleepQuality10(Number(sleepHours) || null, sleepTouched ? undefined : extra) ?? 7;
     const stressN = Math.min(10, Math.max(1, Math.round(Number(stress) || 3)));
     const stepsDone = steps
       .filter((s) => autoChecks[s.id] === "yes")
@@ -557,7 +566,7 @@ export default function SessaoPage() {
         <div style={cell}>
           <div style={lbl}>ESTADO</div>
           <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-            <input aria-label="Horas de sono" title="Horas de sono" type="number" step="0.5" value={sleepHours} onChange={(e) => setSleepHours(e.target.value)} style={{ width: 46, padding: "2px 4px", fontSize: 11 }} />
+            <input aria-label="Horas de sono" title={sleepTouched || autoSleepH == null ? "Horas de sono" : "Horas de sono (do relógio)"} type="number" step="0.5" value={sleepHours} onChange={(e) => setTypedSleep(e.target.value)} style={{ width: 46, padding: "2px 4px", fontSize: 11 }} />
             <span style={{ fontSize: 9, color: C.muted }}>h</span>
             <input aria-label="Stress 1 a 10" title="Stress 1–10" type="number" min="1" max="10" value={stress} onChange={(e) => setStress(e.target.value)} style={{ width: 40, padding: "2px 4px", fontSize: 11 }} />
             <span style={{ fontSize: 9, color: C.muted }}>/10</span>
@@ -574,6 +583,16 @@ export default function SessaoPage() {
           </div>
         </div>
       </div>
+
+      {/* Estado do dia: fechado por defeito; abre para juntar como te sentes agora. */}
+      <details style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px" }}>
+        <summary style={{ fontSize: 10, color: C.muted, letterSpacing: 1.5, cursor: "pointer" }}>
+          ESTADO DO DIA{dayState.data?.notes.length ? ` · ${dayState.data.notes.length} nota${dayState.data.notes.length > 1 ? "s" : ""}` : " · juntar nota"}
+        </summary>
+        <div style={{ marginTop: 8 }}>
+          <DayState date={dayState.data?.date || ""} state={dayState} />
+        </div>
+      </details>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(320px, 1fr)", gap: 12, alignItems: "start" }}>
         {/* Checklist: uma linha por passo; só o passo actual mostra o guião */}
