@@ -91,7 +91,7 @@ export function computeReadiness(days: WellnessDay[], date: string): Readiness {
   if (last7.length >= 4) out.hrv7 = r1(mean(last7));
 
   if (h == null || sleepH == null) {
-    out.reasons.push(h == null ? "Sem HRV de hoje." : "Sem sono de hoje.");
+    out.reasons.push(h == null ? "Sem HRV nesse dia." : "Sem sono nesse dia.");
     return out;
   }
   if (baseHrv.length < MIN_BASE || baseRhr.length < MIN_BASE) {
@@ -128,7 +128,57 @@ export function computeReadiness(days: WellnessDay[], date: string): Readiness {
   else out.color = "VERDE";
 
   out.reasons = [...red, ...yellow];
-  if (r == null) out.reasons.push("Sem FC de repouso hoje (critério ignorado).");
+  if (r == null) out.reasons.push("Sem FC de repouso nesse dia (critério ignorado).");
   if (!out.reasons.length) out.reasons.push("HRV, FC de repouso e sono dentro da base.");
   return out;
+}
+
+/** Outros dados de saúde do dia que o Intervals.icu fornece (só os que vierem preenchidos). */
+export type HealthExtra = {
+  sleepScore?: number;
+  /** Qualidade do sono no Intervals.icu: 1 = ótima, 2 = boa, 3 = média, 4 = má. */
+  sleepQuality?: number;
+  avgSleepingHR?: number;
+  spO2?: number;
+  respiration?: number;
+  steps?: number;
+  weight?: number;
+  /** Forma do treino: fitness (CTL) − fadiga (ATL). */
+  ctl?: number;
+  atl?: number;
+  /** Registos subjetivos do Intervals.icu (escala 1–4) e prontidão do relógio (0–100). */
+  stress?: number;
+  mood?: number;
+  fatigue?: number;
+  motivation?: number;
+  soreness?: number;
+  readiness?: number;
+  comments?: string;
+};
+
+const EXTRA_NUM = ["sleepScore", "sleepQuality", "avgSleepingHR", "spO2", "respiration", "steps", "weight", "ctl", "atl", "stress", "mood", "fatigue", "motivation", "soreness", "readiness"] as const;
+
+export function extractExtra(day: Record<string, unknown> | undefined): HealthExtra {
+  const out: HealthExtra = {};
+  if (!day) return out;
+  for (const k of EXTRA_NUM) {
+    const v = day[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) out[k] = Math.round(v * 10) / 10;
+  }
+  if (typeof day.comments === "string" && day.comments.trim()) out.comments = day.comments.trim();
+  return out;
+}
+
+/**
+ * Qualidade do sono 1–10 para o estado mental do journal: score do sono do relógio se houver,
+ * senão pelas horas (8 h+ → 9, 7 h → 8, 6 h → 6, 5 h → 4, menos → 2). Sem dados → null.
+ */
+export function sleepQuality10(sleepH: number | null | undefined, extra?: HealthExtra): number | null {
+  if (extra?.sleepScore) return Math.min(10, Math.max(1, Math.round(extra.sleepScore / 10)));
+  if (sleepH == null) return null;
+  if (sleepH >= 8) return 9;
+  if (sleepH >= 7) return 8;
+  if (sleepH >= 6) return 6;
+  if (sleepH >= 5) return 4;
+  return 2;
 }

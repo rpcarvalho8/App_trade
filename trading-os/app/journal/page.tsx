@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { JOURNAL_PAIRS, canonicalizePair, isSessionPair } from "@/lib/pairs";
 import { validateTrade } from "@/lib/risk";
 import { confirmIfRedDay } from "@/app/components/ReadinessCard";
+import DayState, { useDayState } from "@/app/components/DayState";
+import { sleepQuality10 } from "@/lib/readiness";
 import { accountForTradeIn, isActive, netPnl, STATUS_LABEL, tradeFees, type Account } from "@/lib/accounts";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",purple:"#c084fc",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
@@ -354,12 +356,20 @@ function JournalInner() {
     setSelected(null);
   }, [searchParams]);
 
+  // Estado do dia da trade (saúde do Intervals.icu + notas do dia), ligado pela data.
+  const day = useDayState(showForm ? form.date : null);
+  // Qualidade do sono: vem do relógio numa trade nova até a mexeres no slider (por data).
+  const [sleepTouchedFor, setSleepTouchedFor] = useState<string|null>(null);
+  const dh = day.data?.health;
+  const autoSleepQ = !editingId && sleepTouchedFor!==form.date && dh?.status==="ok" ? sleepQuality10(dh.sleepH, dh.extra) : null;
+  const sleepQ = autoSleepQ!=null ? String(autoSleepQ) : form.sleep_quality;
+
   const set = (k:string) => (e:any) => setForm((f:any)=>({...f,[k]:e.target?.value??e}));
   const setVal = (k:string,v:any) => setForm((f:any)=>({...f,[k]:v}));
 
   const mentalScore = () => {
     const f = form;
-    return ((Number(f.sleep_quality))+(Number(f.focus_level))+(Number(f.confidence_level))+(10-Number(f.fatigue_level))+(10-Number(f.stress_level))+(10-Number(f.anxiety_level)))/6;
+    return ((Number(sleepQ))+(Number(f.focus_level))+(Number(f.confidence_level))+(10-Number(f.fatigue_level))+(10-Number(f.stress_level))+(10-Number(f.anxiety_level)))/6;
   };
   const mscore = mentalScore();
   const mcolor = mscore>=7?C.green:mscore>=5?C.amber:C.red;
@@ -446,7 +456,7 @@ function JournalInner() {
       rr_planned:form.rr_planned?Number(form.rr_planned):null,
       rr_real:form.rr_real?Number(form.rr_real):null,
       followed_plan:form.followed_plan===""?null:Number(form.followed_plan),
-      sleep_quality:Number(form.sleep_quality),
+      sleep_quality:Number(sleepQ),
       fatigue_level:Number(form.fatigue_level),
       stress_level:Number(form.stress_level),
       anxiety_level:Number(form.anxiety_level),
@@ -741,6 +751,10 @@ function JournalInner() {
             {/* ── TAB 3: PSYCHOLOGICAL ── */}
             {tab==="psychological" && (
               <div style={{ display:"flex",flexDirection:"column",gap:14 }}>
+                <div style={{ border:`1px solid ${C.border}`,borderRadius:8,padding:12 }}>
+                  <div style={{ fontSize:9,color:C.muted,letterSpacing:2,marginBottom:6 }}>ESTADO DO DIA · {form.date}</div>
+                  <DayState date={form.date} state={day}/>
+                </div>
                 <div style={{ background:mscore<5?"#3b1a1a":mscore<7?"#451a03":"#14532d",border:`1px solid ${mcolor}44`,borderRadius:8,padding:12 }}>
                   <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
                     <span style={{ fontSize:9,color:mcolor,letterSpacing:2 }}>SCORE MENTAL</span>
@@ -754,7 +768,7 @@ function JournalInner() {
                 <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:20 }}>
                   <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
                     <div style={{ fontSize:9,color:C.muted,letterSpacing:2 }}>SONO / FÍSICO</div>
-                    <SliderField label="Qualidade do sono" value={form.sleep_quality} onChange={(v:string)=>setVal("sleep_quality",v)} color={C.blue}/>
+                    <SliderField label={autoSleepQ!=null?"Qualidade do sono (do relógio)":"Qualidade do sono"} value={sleepQ} onChange={(v:string)=>{setSleepTouchedFor(form.date);setVal("sleep_quality",v);}} color={C.blue}/>
                     <SliderField label="Fadiga (1=descansado 10=esgotado)" value={form.fatigue_level} onChange={(v:string)=>setVal("fatigue_level",v)} color={C.amber}/>
                   </div>
                   <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
@@ -963,6 +977,10 @@ function JournalInner() {
                 {selected.lesson&&<><div style={{ fontSize:9,color:C.muted }}>Lição:</div><div style={{ fontSize:10,color:C.secondary,lineHeight:1.5 }}>{selected.lesson}</div></>}
                 {selected.confluences&&<><div style={{ fontSize:9,color:C.muted,marginTop:4 }}>Confluências:</div><div style={{ fontSize:10,color:C.accent,lineHeight:1.5 }}>{selected.confluences}</div></>}
               </div>
+            </div>
+            <div style={{ border:`1px solid ${C.border}`,borderRadius:8,padding:12,marginBottom:14 }}>
+              <div style={{ fontSize:9,color:C.muted,letterSpacing:2,marginBottom:6 }}>ESTADO DO DIA · {String(selected.date||"").slice(0,10)}</div>
+              <DayState key={selected.id} date={String(selected.date||"").slice(0,10)}/>
             </div>
             {(selected.screenshot_before||selected.screenshot_entry||selected.screenshot_after)&&(
               <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10 }}>

@@ -71,3 +71,21 @@ describe("computeReadiness", () => {
     expect(r.reasons).toHaveLength(3);
   });
 });
+
+describe("dados extra de saúde", () => {
+  it("guarda só os campos preenchidos", async () => {
+    const { extractExtra } = await import("@/lib/readiness");
+    expect(extractExtra({ id: TODAY, sleepScore: 86, sleepQuality: 2, steps: 1371, stress: null, spO2: 0, comments: " ok " }))
+      .toEqual({ sleepScore: 86, sleepQuality: 2, steps: 1371, comments: "ok" });
+    expect(extractExtra(undefined)).toEqual({});
+  });
+
+  it("qualidade do sono 1–10: score do relógio, senão horas", async () => {
+    const { sleepQuality10 } = await import("@/lib/readiness");
+    expect(sleepQuality10(7.8, { sleepScore: 86 })).toBe(9);
+    expect(sleepQuality10(7.2)).toBe(8);
+    expect(sleepQuality10(5.5)).toBe(4);
+    expect(sleepQuality10(4)).toBe(2);
+    expect(sleepQuality10(null)).toBeNull();
+  });
+});

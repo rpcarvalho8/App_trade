@@ -405,6 +405,16 @@ async function migrateChallenges(): Promise<void> {
       updated_at TEXT
     )`);
   await addColumns("trades", [["readiness", "TEXT"]]);
+  await addColumns("readiness_days", [["extra", "TEXT"]]);
+  // Notas do dia (como me sinto agora): várias por dia, cada trade lê as do seu dia.
+  await db.execute(`CREATE TABLE IF NOT EXISTS day_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      time TEXT NOT NULL,
+      text TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    )`);
+  await db.execute("CREATE INDEX IF NOT EXISTS idx_day_notes_date ON day_notes(date)");
   // Trades antigas: a conta onde o P&L já entrou.
   await db.execute("UPDATE trades SET account=equity_account WHERE (account IS NULL OR account='') AND equity_account IS NOT NULL AND equity_account!=''");
   const accts = await db.execute("SELECT name, symbols FROM trade_accounts WHERE COALESCE(status,'active')='active'");

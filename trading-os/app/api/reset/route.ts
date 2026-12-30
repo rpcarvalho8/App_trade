@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
     }
     await db.execute("DELETE FROM trades");
     await db.execute("DELETE FROM mental_logs");
+    try { await db.execute("DELETE FROM day_notes"); } catch {}
     await db.execute("DELETE FROM ai_analyses");
     try { await db.execute("DELETE FROM weekly_journals"); } catch {}
     return NextResponse.json({ ok: true, message: "Trades, logs e análises apagados. Setups e princípios mantidos." });
