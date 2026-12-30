@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import ReadinessCard from "@/app/components/ReadinessCard";
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid } from "recharts";
 
 const C = { accent:"#4af0c4",green:"#4ade80",red:"#f87171",amber:"#fbbf24",blue:"#60a5fa",muted:"#475569",secondary:"#94a3b8",border:"#1e2d45",card:"#0d1929",elevated:"#111827" };
@@ -59,6 +60,8 @@ export default function OverviewPage() {
           <Link href="/journal" style={{background:C.card,color:C.secondary,border:`1px solid ${C.border}`,padding:"6px 14px",borderRadius:4,textDecoration:"none",fontSize:11}}>+ Registar Trade</Link>
         </div>
       </div>
+
+      <ReadinessCard />
 
       {/* Metrics */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:10}}>

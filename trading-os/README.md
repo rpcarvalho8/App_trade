@@ -23,6 +23,18 @@ npm run app   # compila uma vez (~1 min) e arranca em modo produção (~200 MB d
 
 O motor de sinais, os alertas e os crons correm igual. Depois de um `git pull`, volta a correr `npm run app`.
 
+## Prontidão diária (Intervals.icu)
+
+Cor do dia (verde / amarelo / vermelho) a partir do HRV, FC de repouso e sono do Intervals.icu. Aparece no Overview e na faixa de estado da Mesa; cada trade nova grava a cor do seu dia (coluna `readiness`); em dia vermelho a app pede confirmação antes de registar uma entrada.
+
+Põe a chave da API (Intervals.icu → Settings → Developer Settings) no `.env.local` e reinicia a app:
+
+```
+INTERVALS_API_KEY=a-tua-chave
+```
+
+A chave só é usada no servidor (`/api/readiness`, autenticação Basic com utilizador `API_KEY`); nunca chega ao browser. Sem chave, o cartão mostra "Sem configuração" e o resto da app funciona igual. A app pede de novo ao Intervals.icu no máximo de 30 em 30 min (5 min enquanto ainda não há dados de hoje); o botão ↻ força. Regras da cor em `lib/readiness.ts`.
+
 ## Gemini (AI Coach / Morning Brief)
 
 HTTP **503/429** = saturação temporária da Google (**não** é a chave). Journal, Mesa e alertas continuam.

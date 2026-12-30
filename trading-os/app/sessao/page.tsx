@@ -22,6 +22,7 @@ import {
 } from "@/lib/risk";
 import { accountForSymbolIn, KIND_LABEL, usdPerAccountUnit, type Account } from "@/lib/accounts";
 import AccountsPanel from "@/app/components/AccountsPanel";
+import ReadinessCard, { confirmIfRedDay, useReadiness } from "@/app/components/ReadinessCard";
 import { propRiskBlock, propStatus } from "@/lib/prop-rules";
 
 const C = {
@@ -114,6 +115,8 @@ export default function SessaoPage() {
     return () => window.clearInterval(t);
   }, []);
   const [eurusd, setEurusd] = useState<number | null>(null);
+  /** Cor de prontidão do dia (Intervals.icu). */
+  const readiness = useReadiness();
   const [sleepHours, setSleepHours] = useState("7");
   const [stress, setStress] = useState("3");
   const [grade, setGrade] = useState("B");
@@ -367,6 +370,11 @@ export default function SessaoPage() {
       setSaveMsg(whyNot || "Ainda não podes gravar.");
       return;
     }
+    // Dia VERMELHO na prontidão: confirma antes de registar a entrada.
+    if (!(await confirmIfRedDay())) {
+      setSaveMsg("Entrada não registada (dia vermelho).");
+      return;
+    }
     setSaving(true);
     setSaveMsg("");
     const sleepQ = Math.min(10, Math.max(1, Math.round(Number(sleepHours) || 7)));
@@ -559,6 +567,7 @@ export default function SessaoPage() {
           </div>
           {mentalClosed && <div style={{ fontSize: 9, color: C.red }}>sono &lt; 6h, stress &gt; 7 ou nota D</div>}
         </div>
+        <ReadinessCard compact state={readiness} />
         <div style={{ ...cell, marginLeft: "auto", paddingRight: 12 }}>
           <div style={{ background: verdictUI.bg, color: verdictUI.color, border: `1px solid ${verdictUI.color}66`, borderRadius: 6, padding: "6px 12px", fontWeight: 800, fontSize: 13, letterSpacing: 1, textAlign: "center" }}>
             {verdictUI.label}

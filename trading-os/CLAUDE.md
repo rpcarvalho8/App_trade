@@ -19,7 +19,7 @@ npm run db:backup / db:restore              # scripts/db-utils.js
 npm run brief                               # scripts/morning-brief.js (--schedule for recurring)
 ```
 
-Env in `.env.local`: `GEMINI_API_KEY` (required for AI features), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `RESET_TOKEN` (needed for `POST /api/reset`), `ALERT_THRESHOLD_GOLD/SOL`. AI uses Google Gemini, not Anthropic. Gemini 503/429 are transient saturation, not key problems.
+Env in `.env.local`: `GEMINI_API_KEY` (required for AI features), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `RESET_TOKEN` (needed for `POST /api/reset`), `ALERT_THRESHOLD_GOLD/SOL`, `INTERVALS_API_KEY` (cor de prontidão diária, `lib/readiness*.ts`; server-only). AI uses Google Gemini, not Anthropic. Gemini 503/429 are transient saturation, not key problems.
 
 ## Architecture
 
